@@ -1,0 +1,102 @@
+# Gradle / Kotlin caches and generated build outputs (all modules)
+.gradle/
+.kotlin/
+build/
+out/
+bin/
+.externalNativeBuild/
+.cxx/
+*.class
+*.dex
+*.apk
+*.aab
+*.ap_
+*.aar
+# Keep the Gradle wrapper JAR and authored 3D assets versioned.
+
+# Machine-specific Android/PICO SDK paths and generated agent integration
+local.properties
+sdk.properties
+/.pico-env.json
+.pico/
+/.codex/
+/.agents/
+.scratch/
+.spatialsdk/
+
+# IDE state
+.idea/
+.vscode/
+*.iml
+*.ipr
+*.iws
+.classpath
+.project
+.settings/
+
+# Runtime logs, captures, profiling, and generated validation artifacts
+*.log
+*.hprof
+*.trace
+*.perfetto-trace
+captures/
+/artifacts/
+output.json
+*.tmp
+*.bak
+__pycache__/
+*.py[cod]
+
+# Credentials, environment secrets, service account files, and signing material
+.env
+.env.*
+!.env.example
+!.env.sample
+secrets.properties
+keystore.properties
+signing.properties
+credentials.properties
+credentials.json
+.credentials/
+google-services.json
+service-account*.json
+service_account*.json
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.p8
+*.der
+*.pem
+*.key
+*.mobileprovision
+/.aws/
+/.ssh/
+
+# OS-generated files
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Submission deliveries belong outside the source repository.
+/MagicGarden_VibeLab_*.zip
+/Submissions/
+
+# Additional source-only export protections
+*.usdz
+*.tsv
+*.img
+*.qcow2
+*.avd/
+*.jfr
+*.db
+*.sqlite*
+/validation/
+/audit/
+# The Gradle wrapper is the only checked-in Java archive.
+*.jar
+!gradle/wrapper/gradle-wrapper.jar
+# Keep copied agent integrations and original project notes out of this export.
+/AGENTS.md
+/*AGENTIC-TOOLS.AGENTS.md
+/docs/

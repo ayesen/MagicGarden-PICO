@@ -1,0 +1,25 @@
+package com.ivory.magicgardenspatial.ui.todo
+
+import androidx.compose.runtime.*
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
+import com.ivory.magicgardenspatial.ui.todo.components.TodoPanel
+import kotlinx.coroutines.launch
+
+@Composable
+internal fun TodoPanelBinding(controller: TodoPanelController, expanded: Boolean, activeHost: Boolean,
+    onCollapse: ()->Unit, onExpand: ()->Unit) {
+    val scope=rememberCoroutineScope()
+    // No invisible TextFields, pointer nodes or keyboard connection in the inactive canvas.
+    if(!activeHost) { Box(Modifier.fillMaxSize()); return }
+    val tasks by controller.store.state.collectAsState()
+    val editor by controller.editor.collectAsState()
+    TodoPanel(tasks,editor,expanded,onCollapse,onExpand,
+        onDraft=controller::draft,onEdit=controller::edit,onCancel=controller::cancel,
+        onSubmit={ scope.launch { controller.submit() } },
+        onToggle={ scope.launch { controller.toggle(it) } },
+        onDelete={ scope.launch { controller.delete(it) } },
+        onReload={ scope.launch { controller.reload() } },
+        onRestore={ if(editor.confirmRecovery) scope.launch { controller.restore() } else controller.confirmRecovery() })
+}
