@@ -8,10 +8,15 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ivory.magicgardenspatial.content.GardenContent
 
 @Composable
-fun GardenScreen() {
+fun GardenScreen(enterGarden:()->Unit) {
     val context = LocalContext.current
-    val factory = remember(context) { GardenViewModelFactory(context) }
-    val vm: GardenViewModel = viewModel(factory = factory)
-    val state by vm.state.collectAsStateWithLifecycle()
-    GardenContent(state, vm::onEvent)
+    val app=context.applicationContext as com.ivory.magicgardenspatial.platform.SpatialApplication
+    val services by app.developerProfiles.services.collectAsStateWithLifecycle()
+    val placements=app.plantPlacements(services)
+    androidx.compose.runtime.key(placements.directory.canonicalPath) {
+        val factory = remember(context,placements.directory) { GardenViewModelFactory(context,placements.directory) }
+        val vm: GardenViewModel = viewModel(factory = factory)
+        val state by vm.state.collectAsStateWithLifecycle()
+        GardenContent(state, vm::onEvent,placements,enterGarden)
+    }
 }

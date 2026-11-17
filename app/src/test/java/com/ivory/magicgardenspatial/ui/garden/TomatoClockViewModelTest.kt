@@ -26,7 +26,8 @@ class TomatoClockViewModelTest {
         val pots=Pots(); val original=pots.value; val clock=Clock(); val vm=vm(pots,clock)
         try {
             val created=vm.state.value.tomatoClock!!
-            assertNotEquals(original.single().id,created.id); assertTrue(vm.state.value.clockNeedsPlacement); assertEquals(created,clock.value)
+            assertNotEquals(original.single().id,created.id); assertFalse(vm.state.value.clockNeedsPlacement); assertEquals(created,clock.value)
+            assertEquals(CorePlantArrangement.pose(SpatialObjectType.TOMATO_CLOCK,false),created.transform)
             val transform=PotTransform(position=PotVector(0f,0f,0.25f))
             vm.onEvent(GardenEvent.MoveTomatoClock(created.id,transform))
             assertEquals(transform,clock.value!!.transform); assertEquals(original,pots.value)

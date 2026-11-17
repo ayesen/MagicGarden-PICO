@@ -8,14 +8,11 @@ import com.pico.spatial.core.ecs.CollisionComponent
 import com.pico.spatial.core.ecs.Entity
 import com.pico.spatial.core.ecs.InteractableComponent
 import com.pico.spatial.core.ecs.ModelComponent
-import com.pico.spatial.core.ecs.ModelEntity
-import com.pico.spatial.core.ecs.resource.MeshResource
 import com.pico.spatial.core.ecs.resource.PhysicsMaterialResource
 import com.pico.spatial.core.ecs.resource.ShapeResource
-import com.pico.spatial.core.ecs.resource.UnlitMaterial
-import com.pico.spatial.core.math.Color4
 import com.pico.spatial.core.math.Vector3
 import kotlin.math.abs
+import kotlinx.coroutines.ensureActive
 
 internal class TodoTreeInstance(
     override val id: String,
@@ -30,22 +27,28 @@ internal class TodoTreeInstance(
 }
 
 internal class TodoTreeFactory(private val loader: AssetModelLoader) {
-    suspend fun create(data: TodoTreeData, placementOwner: Entity): TodoTreeInstance {
+    suspend fun create(data: TodoTreeData, placementOwner: Entity,
+        beforeAttach:suspend (Entity)->Unit={},admit:()->Boolean={true}): TodoTreeInstance {
         val definition = SpatialAssetCatalog.TodoTree
-        val model = loader.load(definition)
+        val model = loader.instantiate(definition)
         val assemblyStart=StartupTrace.now()
         StartupTrace.mark("ENTITY_SETUP_BEGIN")
-        val root = Entity().apply { setName("TodoTree_${data.id.replace('-', '_')}") }
+        val root = Entity().apply { setName("TodoTree_${data.id.replace('-', '_')}");enabled=false }
         try {
             root.addChild(model)
+            beforeAttach(root)
+            kotlinx.coroutines.currentCoroutineContext().ensureActive()
+            if(!admit()) throw kotlinx.coroutines.CancellationException("Stale To-Do visual owner")
+            root.enabled=true
             placementOwner.addChild(root)
             // Measure only after attachment, in the unchanged public wrapper coordinate space.
             val native = model.getVisualBounds(root, true, true)
             check(!native.isEmpty() && abs(native.size.y - definition.sourceHeightMeters) < 0.05f) {
                 "GLB native bounds do not match source meters/Y-up contract: $native"
             }
-            val uniformScale = definition.displayHeightMeters / native.size.y
-            model.transform().scaleBy(uniformScale)
+            val visualScale = PlantVisualNormalization.scale(definition,PotVector(native.size.x,native.size.y,native.size.z))
+            val originalScale=model.transform().scaleVector
+            model.transform().setScaleVector(Vector3(originalScale.x*visualScale.x,originalScale.y*visualScale.y,originalScale.z*visualScale.z))
             val scaled = model.getVisualBounds(root, true, true)
             model.transform().setPosition(model.transform().position - scaled.center)
             val centered = model.getVisualBounds(root, true, true)
@@ -57,7 +60,7 @@ internal class TodoTreeFactory(private val loader: AssetModelLoader) {
             check(abs(centered.size.x-envelope.x)<0.001f && abs(centered.size.z-envelope.z)<0.001f) {
                 "Tree collider profile does not match the loaded visual envelope"
             }
-            check(definition.sha256==PottedTreeColliderGeometry.RuntimeSha256)
+            check(SpatialAssetCatalog.TodoTreeOriginal.sha256==PottedTreeColliderGeometry.RuntimeSha256)
             val shapes=PottedTreeColliderGeometry.bands.map { band ->
                 ShapeResource.createBox(Vector3(band.size.x,band.size.y,band.size.z))
                     .offsetByTranslation(Vector3(band.center.x,band.center.y,band.center.z))
@@ -77,9 +80,8 @@ internal class TodoTreeFactory(private val loader: AssetModelLoader) {
             check(models.isNotEmpty() && models.all { it.materials.size > 0 }) { "GLB has missing render geometry/materials" }
             StartupTrace.mark("MATERIALS_INSPECTED","durationMs=${StartupTrace.now()-assemblyStart}")
             // A separate indicator preserves every imported PBR material.
-            val marker = ModelEntity(MeshResource.createSphere(0.008f), UnlitMaterial.create().apply {
-                setBaseColor(Color4(1f, 0.78f, 0.08f, 1f))
-            }).apply {
+            // Performance B1: independent clone of the unchanged process-level marker (no per-plant mesh creation).
+            val marker = CoreModelTemplates.grabMarker().apply {
                 setName("TreeGrabMarker")
                 transform().setPosition(Vector3(0f, centered.max.y + 0.014f, 0f))
                 enabled = false
@@ -87,7 +89,7 @@ internal class TodoTreeFactory(private val loader: AssetModelLoader) {
             root.addChild(marker)
             root.applyTransform(data.transform)
             Log.i(GARDEN_TAG, "TODO_TREE_ASSET_READY asset="+definition.id+" id=${data.id} entity=${root.id} rawBounds=$native normalizedBounds=$centered " +
-                "uniformScale=$uniformScale colliderBands=${PottedTreeColliderGeometry.bands} models=${models.size} materialSlots=${models.sumOf { it.materials.size }} " +
+                "visualScale=$visualScale colliderBands=${PottedTreeColliderGeometry.bands} models=${models.size} materialSlots=${models.sumOf { it.materials.size }} " +
                 "materialContract=verified-source")
             Log.i(GARDEN_TAG,"P0_INPUT_TREE localId="+root.id+" uuid="+root.getUUID()+
                 " enabled="+root.enabled+" collider="+(root.components[CollisionComponent::class.java]!=null)+

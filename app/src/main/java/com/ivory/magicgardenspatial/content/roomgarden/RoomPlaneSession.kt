@@ -41,14 +41,33 @@ internal class RoomPlaneSession(private val placement:SurfacePlacementController
     private var generation=0
     private var revision=0L
     private val visuals=linkedMapOf<String,Visual>()
+    // Detected geometry is authoritative; hidden diagnostic meshes must not gate Ivy localization.
+    private val sensedWalls=linkedMapOf<String,IvyWall>()
+    private val pendingNative=linkedMapOf<String,Pair<PlaneAnchor,Boolean>>()
+    private var nativeDrain:Job?=null
+    private var flushingNative=false
     private var preview:ModelEntity?=null
     private var previewSize:SurfacePoint?=null
     private val audit=PlaneCoverageAudit()
     private val boundsKinds=mutableSetOf<SurfaceKind>()
+    /**
+     * Performance B2: while true, the *optional* background drain of hidden native plane meshes
+     * waits (plant loading / restored Ivy still need the ~1 s-per-resource Main slots on the emulator).
+     * Required native work is unaffected: debug/placement render() and the Plant/Erase Ivy
+     * drawingMode(true) barrier still build their targets synchronously. Bounded by [MAX_NATIVE_DEFERRAL_MS].
+     */
+    internal var deferOptionalNative:()->Boolean={false}
+    private var trackingStartedAt=0L
+    private var deferralLogged=false
+    private fun optionalNativeDeferred():Boolean {
+        if(android.os.SystemClock.uptimeMillis()-trackingStartedAt>=MAX_NATIVE_DEFERRAL_MS) return false
+        return runCatching {deferOptionalNative()}.getOrDefault(false)
+    }
     override fun attach(root:Entity) { this.root=root }
     fun start() {
         if(root==null || unsubscribe!=null) return
         val token=++generation
+        trackingStartedAt=android.os.SystemClock.uptimeMillis();deferralLogged=false
         audit.reset(); boundsKinds.clear(); checkedPlant=null
         try {
             val subscription=PlaneTrackingManager.subscribeAnchorUpdate { update ->
@@ -59,7 +78,7 @@ internal class RoomPlaneSession(private val placement:SurfacePlacementController
                     when(update.event) {
                         AnchorUpdate.Event.REMOVED -> remove(update.anchor.anchorUUID.toString())
                         AnchorUpdate.Event.ADDED,AnchorUpdate.Event.UPDATED,AnchorUpdate.Event.LOADED ->
-                            runCatching { accept(update.anchor) }.onFailure { Log.e(TAG,"PLANE_EVENT_FAILED event=${update.event}",it) }
+                            runCatching { enqueue(update.anchor) }.onFailure { Log.e(TAG,"PLANE_EVENT_FAILED event=${update.event}",it) }
                         else -> Log.w(TAG,"PLANE_EVENT_UNKNOWN event=${update.event}")
                     }
                 }
@@ -86,7 +105,7 @@ internal class RoomPlaneSession(private val placement:SurfacePlacementController
                         try {
                             val anchors=withTimeout(3000) { PlaneTrackingManager.loadAllAnchors() }
                             if(token==generation && before==revision && PlaneTrackingManager.state==TrackingState.RUNNING) {
-                                anchors.forEach { accept(it,true) }; loaded=true
+                                anchors.forEach { enqueue(it,true) }; loaded=true
                                 Log.i(TAG,"PLANE_INITIAL_LOAD count=${anchors.size}")
                             }
                         } catch(e:TimeoutCancellationException) {
@@ -192,7 +211,63 @@ internal class RoomPlaneSession(private val placement:SurfacePlacementController
             return
         }
     }
+    private fun enqueue(anchor:PlaneAnchor,initialLoad:Boolean=false) {
+        if(root==null || PlaneTrackingManager.state!=TrackingState.RUNNING) return
+        if(!placement.state.value.tracking) placement.tracking(true,"RUNNING")
+        val id=anchor.anchorUUID.toString();val q=anchor.transform.rotation.toQuat();val p=anchor.transform.position
+        val orientation=when(anchor.planeOrientation) {
+            PlaneOrientation.HORIZONTAL_UPWARD -> SurfaceOrientation.Up
+            PlaneOrientation.HORIZONTAL_DOWNWARD -> SurfaceOrientation.Down
+            PlaneOrientation.VERTICAL -> SurfaceOrientation.Vertical
+            else -> SurfaceOrientation.Other
+        }
+        // RoomGardenSessionRoot is an identity Stage root; these are the same raw local triangles/Stage pose.
+        val local=DetectedSurface(id,anchor.vertices.map {SurfacePoint(it.x,it.y,it.z)},anchor.indices.toList(),orientation,anchor.semantics.name)
+        val wall=IvyWall(id,local,IvyWallPose(SurfacePoint(p.x,p.y,p.z),PotRotation(q.x,q.y,q.z,q.w)))
+        if(wall.valid) sensedWalls[id]=wall else sensedWalls.remove(id)
+        IvyRestoreTrace.mark("PLANE_DATA","id=$id walls=${sensedWalls.size}")
+        if(placement.state.value.debug || placement.state.value.plant!=null || (ivyPlanting && wall.valid)) {
+            pendingNative.remove(id);accept(anchor,initialLoad)
+        } else {pendingNative[id]=anchor to initialLoad;scheduleNative()}
+    }
+    private fun scheduleNative() {
+        if(nativeDrain?.isActive==true || pendingNative.isEmpty() || root==null) return
+        val token=generation
+        nativeDrain=scope.launch(Dispatchers.Main) {
+            val mine=currentCoroutineContext().job
+            try {
+                while(isActive && token==generation && root!=null && pendingNative.isNotEmpty()) {
+                    // Planting has a synchronous wall-target barrier; do not introduce background input stalls.
+                    if(ivyPlanting) {delay(33);continue}
+                    if(optionalNativeDeferred()) {
+                        if(!deferralLogged) {deferralLogged=true;IvyRestoreTrace.mark("PLANE_NATIVE_DEFERRED","pending=${pendingNative.size}")}
+                        delay(33);continue
+                    }
+                    if(deferralLogged) {deferralLogged=false;IvyRestoreTrace.mark("PLANE_NATIVE_RESUMED","pending=${pendingNative.size} sinceTrackingMs=${android.os.SystemClock.uptimeMillis()-trackingStartedAt}")}
+                    // Walls first: they are the only optional meshes a later Plant/Erase barrier needs.
+                    val id=pendingNative.keys.firstOrNull { it in sensedWalls } ?: pendingNative.keys.first()
+                    val next=pendingNative.remove(id) ?: continue
+                    accept(next.first,next.second)
+                    delay(1) // Give restore, rendering, input and lifecycle continuations a turn between native calls.
+                }
+            } finally {if(nativeDrain===mine) nativeDrain=null}
+        }
+    }
+    private fun flushNative(wallsOnly:Boolean=false) {
+        if(flushingNative) return
+        flushingNative=true
+        try {
+            val ids=pendingNative.keys.filter { !wallsOnly || it in sensedWalls }
+            for(id in ids) pendingNative.remove(id)?.let {accept(it.first,it.second)}
+        } finally {flushingNative=false}
+    }
     private fun accept(anchor:PlaneAnchor,initialLoad:Boolean=false) {
+        val begin=System.nanoTime()
+        try {acceptPlane(anchor,initialLoad)} finally {
+            IvyRestoreTrace.mark("PLANE_APPLY","id=${anchor.anchorUUID} durationMs=${(System.nanoTime()-begin)/1e6} walls=${wallGeometry().size}")
+        }
+    }
+    private fun acceptPlane(anchor:PlaneAnchor,initialLoad:Boolean=false) {
         if(initialLoad) rawDiagnostic(anchor,"INITIAL_LOAD")
         val parent=root ?: return
         if(PlaneTrackingManager.state!=TrackingState.RUNNING) { if(diagnosticsEnabled) audit.failure("not_running"); return }
@@ -243,7 +318,9 @@ internal class RoomPlaneSession(private val placement:SurfacePlacementController
         try {
             // The 6.1.9 helper was observed flattening raw XZ/YZ data into XY.
             // Use the exact anchor-local vertices/indices for BOTH visual and hit mesh.
+            val meshBegin=System.nanoTime()
             val mesh=PlaneMeshGeometry.create(anchor.vertices,anchor.indices,"DetectedPlaneMesh_$id")
+            val materialBegin=System.nanoTime()
             val material=UnlitMaterial.create().apply {
                 setBaseColor(when(kind) {
                     SurfaceKind.Support -> Color4(0.3f,0.85f,0.45f,1f)
@@ -253,6 +330,7 @@ internal class RoomPlaneSession(private val placement:SurfacePlacementController
                 setPolygonFillMode(PolygonFillMode.LINE)
                 setCullingMode(MaterialCullingMode.NONE)
             }
+            val assemblyBegin=System.nanoTime()
             if(diagnosticsEnabled && visuals.size<3) Log.i(TAG,"PLANE_RENDER_CONFIG id=$id culling=${material.getCullingMode()} depthTest=${material.getDepthTest()} depthWrite=${material.getDepthWrite()} fill=${material.getPolygonFillMode()}")
             val owner=Entity().apply { setName("DetectedPlane_$id"); parent.addChild(this) }
             pending=owner
@@ -268,6 +346,7 @@ internal class RoomPlaneSession(private val placement:SurfacePlacementController
             visuals[id]=Visual(owner,wire,hit,kind,if(diagnosticsEnabled) anchor.vertices.toList() else emptyList(),wall)
             placement.upsert(surface)
             render(placement.state.value)
+            IvyRestoreTrace.mark("PLANE_RESOURCES","id=$id meshMs=${(materialBegin-meshBegin)/1e6} materialMs=${(assemblyBegin-materialBegin)/1e6} assemblyMs=${(System.nanoTime()-assemblyBegin)/1e6}")
             Log.i(TAG,"PLANE_UPSERT id=$id label=${anchor.semantics} orientation=${anchor.planeOrientation} dimensions=${anchor.boundingBoxSize} vertices=${vertices.size} triangles=${anchor.indices.size/3} class=$kind")
         } catch(e:Exception) {
             if(diagnosticsEnabled) audit.failure("mesh_${e.javaClass.simpleName}")
@@ -275,6 +354,7 @@ internal class RoomPlaneSession(private val placement:SurfacePlacementController
         }
     }
     private fun remove(id:String) {
+        sensedWalls.remove(id);pendingNative.remove(id)
         visuals.remove(id)?.owner?.destroy(); placement.remove(id)
         Log.i(TAG,"PLANE_REMOVED id=$id")
     }
@@ -286,7 +366,7 @@ internal class RoomPlaneSession(private val placement:SurfacePlacementController
         }
         return null
     }
-    fun wallGeometry():Map<String,IvyWall> = visuals.mapNotNull { (id,v) -> v.wall?.let { id to it } }.toMap()
+    fun wallGeometry():Map<String,IvyWall> = sensedWalls.toMap()
     internal fun drawingInventory():String {
         val surfaces=placement.state.value.surfaces.values
         return "raw=${surfaces.size} rawVertical=${surfaces.count { it.orientation==SurfaceOrientation.Vertical }} " +
@@ -301,7 +381,15 @@ internal class RoomPlaneSession(private val placement:SurfacePlacementController
         return null
     }
     fun trackingRunning()=placement.state.value.tracking
-    fun drawingMode(enabled:Boolean) { ivyPlanting=enabled; render(placement.state.value) }
+    /** Read-only tracking status text (state name or failure reason) for player hints. */
+    fun trackingStatus()=placement.state.value.status
+    /** Count of currently eligible sensed walls, without copying the map. */
+    fun wallCount()=sensedWalls.size
+    fun drawingMode(enabled:Boolean) {
+        ivyPlanting=enabled
+        if(enabled) flushNative(wallsOnly=true) else scheduleNative()
+        render(placement.state.value)
+    }
     private fun updateWallCollision(visual:Visual) {
         val wall=checkNotNull(visual.wall)
         val vertices=wall.local.vertices.map { Vector3(it.x,it.y,it.z) }
@@ -317,6 +405,9 @@ internal class RoomPlaneSession(private val placement:SurfacePlacementController
             listOf(ShapeResource.createStaticMesh(front),ShapeResource.createStaticMesh(back)),PhysicsMaterialResource()))
     }
     fun render(state:SurfacePlacementState) {
+        if(!flushingNative && pendingNative.isNotEmpty() && (state.debug || state.plant!=null)) {
+            flushNative();return render(placement.state.value)
+        }
         for(visual in visuals.values) {
             // Allocate wall hit targets only for explicit planting, preserving normal-mode physics work.
             if(ivyPlanting && state.tracking && visual.kind==SurfaceKind.Wall && visual.hit==null) {
@@ -329,9 +420,13 @@ internal class RoomPlaneSession(private val placement:SurfacePlacementController
                 }.onFailure { Log.e(TAG,"IVY_WALL_COLLIDER_FAILED",it) }
             }
             // No plane collider can steal ordinary plant or UI interactions outside placement mode.
-            visual.owner.enabled=state.tracking && (state.debug || state.plant!=null || (ivyPlanting && visual.kind==SurfaceKind.Wall))
-            visual.wire.enabled=state.debug
-            visual.hit?.enabled=state.tracking && if(visual.kind==SurfaceKind.Wall) ivyPlanting else state.plant!=null
+            val ownerEnabled=state.tracking && (state.debug || state.plant!=null || (ivyPlanting && visual.kind==SurfaceKind.Wall))
+            if(visual.owner.enabled!=ownerEnabled) visual.owner.enabled=ownerEnabled
+            if(visual.wire.enabled!=state.debug) visual.wire.enabled=state.debug
+            visual.hit?.let {hit ->
+                val enabled=state.tracking && if(visual.kind==SurfaceKind.Wall) ivyPlanting else state.plant!=null
+                if(hit.enabled!=enabled) hit.enabled=enabled
+            }
         }
         val candidate=state.preview
         val footprint=state.footprint
@@ -349,7 +444,10 @@ internal class RoomPlaneSession(private val placement:SurfacePlacementController
         preview?.transform()?.setPosition(Vector3(p.x+centre.x,p.y+centre.y,p.z+centre.z))
         preview?.enabled=true
     }
-    private fun clearVisuals() { visuals.values.forEach { it.owner.destroy() }; visuals.clear(); preview?.enabled=false }
+    private fun clearVisuals() {
+        nativeDrain?.cancel();nativeDrain=null;pendingNative.clear();sensedWalls.clear()
+        visuals.values.forEach { it.owner.destroy() }; visuals.clear(); preview?.enabled=false
+    }
     fun stop() {
         diagnosticSummary("STOP_BEFORE_CLEAR")
         generation++; poll?.cancel(); poll=null
@@ -366,6 +464,7 @@ internal class RoomPlaneSession(private val placement:SurfacePlacementController
     override fun close() { stop(); placement.cancel(); preview?.destroy(); preview=null; root=null; scope.cancel() }
     companion object {
         const val TAG="MagicGardenSurface"
+        internal const val MAX_NATIVE_DEFERRAL_MS=12_000L
         internal val liveSubscriptions=AtomicInteger()
     }
 }

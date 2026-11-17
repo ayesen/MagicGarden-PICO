@@ -8,8 +8,8 @@ data class RoomGardenLayout(val clock: TomatoClockData, val tree: TodoTreeData) 
         val ClockId: String = UUID.nameUUIDFromBytes("magic-garden-room-clock-v1".toByteArray(Charsets.UTF_8)).toString()
         val TreeId: String = UUID.nameUUIDFromBytes("magic-garden-room-tree-v1".toByteArray(Charsets.UTF_8)).toString()
         fun initial() = RoomGardenLayout(
-            TomatoClockData(ClockId,PotTransform(position=PotVector(-0.38f,1.05f,-1.5f))),
-            TodoTreeData(TreeId,PotTransform(position=PotVector(0.38f,1.05f,-1.5f))),
+            TomatoClockData(ClockId,CorePlantArrangement.pose(SpatialObjectType.TOMATO_CLOCK,true)),
+            TodoTreeData(TreeId,CorePlantArrangement.pose(SpatialObjectType.TODO_TREE,true)),
         )
     }
     fun moved(value: SpatialObjectSnapshot): RoomGardenLayout = when {

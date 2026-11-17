@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "stages": [
+    {
+      "id": "unlock_magic_ivy",
+      "requiredWork": 2,
+      "rewards": [
+        { "type": "unlock_plant", "plantId": "magic_ivy" },
+        { "type": "set_ivy_capacity", "capacity": 2 },
+        { "type": "unlock_feature", "featureId": "inventory" },
+        { "type": "unlock_feature", "featureId": "plant_collection" }
+      ]
+    },
+    {
+      "id": "ivy_capacity_plus_one",
+      "requiredWork": 2,
+      "rewards": [
+        { "type": "add_ivy_capacity", "increment": 1 }
+      ]
+    }
+  ]
+}

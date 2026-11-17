@@ -11,5 +11,5 @@ import androidx.lifecycle.findViewTreeViewModelStoreOwner
 internal fun viewModel(factory: GardenViewModelFactory): GardenViewModel {
     val view = LocalView.current
     val owner = checkNotNull(view.findViewTreeViewModelStoreOwner()) { "Missing spatial activity ViewModel owner" }
-    return remember(owner, factory) { ViewModelProvider(owner, factory)[GardenViewModel::class.java] }
+    return remember(owner, factory) { ViewModelProvider(owner, factory).get("garden:"+factory.directory.canonicalPath,GardenViewModel::class.java) }
 }

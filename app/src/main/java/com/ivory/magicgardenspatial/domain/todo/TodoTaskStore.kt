@@ -28,22 +28,36 @@ sealed interface TaskResult {
 class TodoTaskStore(private val repository: TodoTaskRepository,
     private val io: CoroutineDispatcher = Dispatchers.IO,
     private val now: () -> Long = System::currentTimeMillis,
-    private val newId: () -> String = { UUID.randomUUID().toString() }) {
+    private val newId: () -> String = { UUID.randomUUID().toString() },
+    private val rewards: com.ivory.magicgardenspatial.domain.bottle.ProductivityRewards? = null,
+    initialTasks: List<TodoTask>? = null, private val readOnly: Boolean = false) {
     private val mutex = Mutex()
-    private val mutable = MutableStateFlow(TodoTaskState())
+    private var retired=false
+    private val mutable = MutableStateFlow(initialTasks?.let {
+        TodoTasks.validate(it);TodoTaskState(snapshot(it),if(readOnly) TaskStatus.Error else TaskStatus.Ready)
+    } ?: TodoTaskState())
     val state: StateFlow<TodoTaskState> = mutable.asStateFlow()
 
     suspend fun initialize(): TaskResult = mutex.withLock {
+        if(retired) return@withLock TaskResult.NotReady
         if (mutable.value.status != TaskStatus.Loading) return@withLock TaskResult.Success()
         load(false)
     }
-    suspend fun reload(): TaskResult = mutex.withLock { load(false) }
-    suspend fun restoreBackup(): TaskResult = mutex.withLock { load(true) }
+    suspend fun reload(): TaskResult = mutex.withLock { if(retired || readOnly) TaskResult.NotReady else load(false) }
+    suspend fun restoreBackup(): TaskResult = mutex.withLock { if(retired || readOnly) TaskResult.NotReady else load(true) }
+
+    internal suspend fun <T> developerSnapshot(block:(List<TodoTask>)->T):T = withContext(io) {
+        mutex.withLock {
+            check(!retired && !readOnly && mutable.value.status==TaskStatus.Ready) {"Tasks need recovery before developer operations"}
+            block(mutable.value.tasks)
+        }
+    }
+    internal fun retireForDeveloperProfile() {retired=true;mutable.value=mutable.value.copy(status=TaskStatus.Error,error="Inactive developer profile")}
 
     private suspend fun load(recover: Boolean): TaskResult = try {
         val loaded = withContext(io) { if(recover) repository.restoreBackup() else repository.load() }
         mutable.value = TodoTaskState(snapshot(loaded.tasks),
-            if(loaded.recoveryRequired) TaskStatus.RecoveryRequired else TaskStatus.Ready,
+            if(readOnly) TaskStatus.Error else if(loaded.recoveryRequired) TaskStatus.RecoveryRequired else TaskStatus.Ready,
             if(loaded.recoveryRequired) "Primary task file unavailable; explicit backup restoration required" else null)
         TaskResult.Success()
     } catch(e: CancellationException) { throw e }
@@ -69,7 +83,7 @@ class TodoTaskStore(private val repository: TodoTaskRepository,
     }
 
     private suspend fun change(operation: (List<TodoTask>) -> Pair<List<TodoTask>, TodoTask>?): TaskResult = mutex.withLock {
-        if(mutable.value.status != TaskStatus.Ready) return@withLock TaskResult.NotReady
+        if(retired || readOnly || mutable.value.status != TaskStatus.Ready) return@withLock TaskResult.NotReady
         val change = try {
             operation(mutable.value.tasks)?.also { TodoTasks.validate(it.first) }
                 ?: return@withLock TaskResult.MissingId
@@ -78,6 +92,11 @@ class TodoTaskStore(private val repository: TodoTaskRepository,
             // Once accepted, finish the write and publication even if the UI caller goes away.
             withContext(NonCancellable + io) {
                 repository.save(change.first)
+                val completed = change.second
+                if (completed.completed && change.first.any { it.id == completed.id } &&
+                    mutable.value.tasks.any { it.id == completed.id && !it.completed }) {
+                    rewards?.accept(com.ivory.magicgardenspatial.domain.bottle.ProductivityRewardEvent.TaskCompleted(completed.id))
+                }
                 mutable.value = TodoTaskState(snapshot(change.first), TaskStatus.Ready)
             }
             TaskResult.Success(change.second)

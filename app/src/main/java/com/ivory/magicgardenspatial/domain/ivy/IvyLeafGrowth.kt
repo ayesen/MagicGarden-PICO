@@ -5,21 +5,21 @@ import com.ivory.magicgardenspatial.domain.surface.SurfacePoint
 import kotlin.math.*
 
 object IvyLeafTuning {
-    const val MIN_SPACING_METERS = 0.12f
-    const val MAX_SPACING_METERS = 0.18f
+    const val MIN_SPACING_METERS = 0.18f
+    const val MAX_SPACING_METERS = 0.24f
     const val FIRST_DISTANCE_METERS = 0.07f
     const val TIP_MARGIN_METERS = 0.035f
-    const val MIN_HEIGHT_METERS = 0.08f
-    const val MAX_HEIGHT_METERS = 0.12f
+    const val MIN_HEIGHT_METERS = 0.14f
+    const val MAX_HEIGHT_METERS = 0.18f
     const val SOURCE_HEIGHT_METERS = 0.08f
     const val GROWTH_MS = 600L
     const val INITIAL_SCALE_RATIO = 0.08f
     const val VARIEGATED_PROBABILITY = 0.15f
     const val OUTWARD_TILT_DEGREES = 30f
     const val WALL_CLEARANCE_METERS = 0.002f
-    const val MAX_PER_STROKE = 6
-    const val MAX_PER_SCENE = 24
-    const val MAX_INSTANCE_ADDS_PER_TICK = 1
+    const val MAX_INSTANCE_ADDS_PER_TICK = 16
+    const val MAX_INSTANCE_UPDATES_PER_TICK = 48
+    const val FRAME_CPU_BUDGET_NANOS = 6_000_000L
     // Measured over every prepared GLB vertex after the fixed 30-degree tilt, conservatively rounded.
     const val LONG_MIN_NORMAL_METERS = -0.009767f
     const val ROUND_MIN_NORMAL_METERS = -0.000913f
@@ -38,15 +38,17 @@ object IvyLeafPlan {
         val n=source.outward.let { if(!it.finite() || it.length()<0.99f) return emptyList() else it*(1f/it.length()) }
         // Stable hash + own integer PRNG, independent of platform Random and native Entity IDs.
         var seed=path.id xor 0x5DEECE66DL
-        path.planeId.forEach { seed=seed*31+it.code }
+        path.variationKey.forEach { seed=seed*31+it.code }
         fun next():Float { seed=seed*6364136223846793005L+1442695040888963407L; return ((seed ushr 40) and 0xFFFFFF).toFloat()/16777216f }
         val lengths=path.points.zipWithNext().map { (a,b)->(b-a).length() }
         if(lengths.any { !it.isFinite() || it>IvyStemTuning.MAX_SOURCE_STEP_METERS+0.0001f }) return emptyList()
         val total=lengths.sum()
         val result=mutableListOf<IvyLeafPlacement>()
-        var distance=IvyLeafTuning.FIRST_DISTANCE_METERS
+        // A valid tiny stroke still owns one leaf; ordinary strokes retain the configured margins.
+        var distance=min(IvyLeafTuning.FIRST_DISTANCE_METERS,total*0.5f)
+        val tipMargin=min(IvyLeafTuning.TIP_MARGIN_METERS,total*0.25f)
         var segment=0; var before=0f
-        while(distance<=total-IvyLeafTuning.TIP_MARGIN_METERS && result.size<IvyLeafTuning.MAX_PER_STROKE) {
+        while(distance<=total-tipMargin) {
             while(segment<lengths.lastIndex && before+lengths[segment]<distance) { before+=lengths[segment];segment++ }
             val length=lengths[segment]
             if(length<1e-6f) break
@@ -91,29 +93,4 @@ class IvyLeafGrowth {
         return IvyLeafTuning.INITIAL_SCALE_RATIO+(1f-IvyLeafTuning.INITIAL_SCALE_RATIO)*eased
     }
     fun close()=clock.close()
-}
-
-/** Recent-stroke render residency only. Authored paths/stems are never removed. */
-class IvyLeafBudget(private val capacity:Int=IvyLeafTuning.MAX_PER_SCENE,
-                    private val perStroke:Int=IvyLeafTuning.MAX_PER_STROKE) {
-    init { require(capacity>0 && perStroke>0) }
-    data class Admission(val count:Int,val retired:List<Long>)
-    private val allocations=linkedMapOf<Long,Int>()
-    private val retired=mutableSetOf<Long>()
-    val reserved get()=allocations.values.sum()
-    fun admit(id:Long,requested:Int):Admission {
-        allocations[id]?.let { return Admission(it,emptyList()) }
-        if(id in retired) return Admission(0,emptyList())
-        val count=requested.coerceIn(0,minOf(capacity,perStroke))
-        if(count==0) return Admission(0,emptyList())
-        val evicted=mutableListOf<Long>()
-        while(reserved+count>capacity) {
-            val oldest=allocations.keys.first()
-            allocations.remove(oldest);retired.add(oldest);evicted.add(oldest)
-        }
-        allocations[id]=count
-        return Admission(count,evicted)
-    }
-    fun releaseFailed(id:Long) { allocations[id]?.let { if(it>1) allocations[id]=it-1 else allocations.remove(id) } }
-    fun clear() { allocations.clear();retired.clear() }
 }

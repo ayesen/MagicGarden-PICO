@@ -18,8 +18,10 @@ class RoomGardenLayoutStoreTest {
         val first=RoomGardenLayout.initial()
         assertEquals(first,RoomGardenLayout.initial())
         assertEquals(2,first.records().map { it.id }.toSet().size)
-        assertTrue(first.tree.transform.position.x-first.clock.transform.position.x>0.6f)
-        assertEquals(-1.5f,first.tree.transform.position.z,0f)
+        assertTrue(first.tree.transform.position.x-first.clock.transform.position.x>0.5f)
+        assertEquals(-1.65f,first.tree.transform.position.z,0f)
+        assertEquals(0f,first.clock.transform.position.y-.14f,.00001f)
+        assertEquals(0f,first.tree.transform.position.y-.15f,.00001f)
     }
     @Test fun roomRestartRestoresPosesWithoutTouchingOtherSaves() = runBlocking {
         val directory=temporary.newFolder()

@@ -5,25 +5,29 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ivory.magicgardenspatial.content.roomgarden.IvyPlantingUiState
-import com.ivory.magicgardenspatial.ui.designsystem.EnchantedPanel
-import com.pico.spatial.ui.design.*
+import com.ivory.magicgardenspatial.domain.ivy.IvyPlayerHint
+import com.ivory.magicgardenspatial.ui.designsystem.*
+import com.pico.spatial.ui.design.Text
 
 /** Stage-owned AttachmentPanel tools; window-attached Augment/Toolbar requires a WindowContainer. */
 @Composable
-internal fun IvyPlantingToolbar(state:IvyPlantingUiState,ready:Boolean,onEnter:()->Unit,onExit:()->Unit) {
+internal fun IvyPlantingToolbar(state:IvyPlantingUiState,ready:Boolean,onEnter:()->Unit,onExit:()->Unit,onErase:()->Unit,plantUnlocked:Boolean=true) {
     EnchantedPanel(Modifier.fillMaxSize().semantics { contentDescription="Wall planting tools" }) {
-        Column(Modifier.fillMaxSize().padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.fillMaxSize().padding(horizontal=10.dp,vertical=12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
             Row(horizontalArrangement=Arrangement.spacedBy(12.dp)) {
-                Button(onClick=onEnter,enabled=ready && !state.planting,
-                    size=ButtonDefaults.buttonSize(width=220.dp,height=72.dp)) { Text("Plant Ivy") }
-                if(state.planting) Button(onClick=onExit,
-                    size=ButtonDefaults.buttonSize(width=220.dp,height=72.dp)) { Text("Exit Planting") }
-                Button(onClick={},enabled=false,
-                    size=ButtonDefaults.buttonSize(width=220.dp,height=72.dp)) { Text("Erase Ivy") }
+                MagicButton("Plant Ivy",onEnter,enabled=ready && plantUnlocked && !state.planting)
+                if(state.editing) MagicButton(if(state.erasing) "Exit Erasing" else "Exit Planting",onExit,style=MagicButtonStyle.Secondary)
+                MagicButton("Erase Ivy",onErase,enabled=ready && !state.erasing,style=MagicButtonStyle.Quiet)
             }
-            Text("${state.paths} paths · ${state.status}",maxLines=1)
+            // One fixed line: a blocking reason replaces the routine status instead of failing silently.
+            val hint=state.hint ?: IvyPlayerHint.Locked.text.takeIf { ready && !plantUnlocked && !state.editing }
+            if(hint!=null) Text(hint,color=GardenText.Alert,fontSize=GardenType.Minimum,maxLines=1,overflow=TextOverflow.Ellipsis,
+                modifier=Modifier.semantics { contentDescription="Ivy hint: $hint" })
+            else Text("${state.paths} paths · ${state.status}",color=GardenText.Supporting,fontSize=GardenType.Minimum,maxLines=1,
+                overflow=TextOverflow.Ellipsis)
         }
     }
 }

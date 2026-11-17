@@ -55,7 +55,7 @@ class IvyLockedObservationInstrumentedTest {
         try {
             await("Loaded plants and real wall candidates") {
                 var ready=false
-                inst.runOnMainSync { ready=RoomGardenScene.livePlants.get()==2 && RoomIvySession.current?.trackedWalls()?.values?.any { it.valid }==true }
+                inst.runOnMainSync { ready=RoomGardenScene.livePlants.get()>=2 && RoomIvySession.current?.trackedWalls()?.values?.any { it.valid }==true }
                 ready
             }
             await("Erase Ivy must be disabled") { action("Erase Ivy",click=false) }

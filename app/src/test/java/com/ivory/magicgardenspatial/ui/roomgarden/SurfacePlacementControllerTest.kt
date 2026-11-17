@@ -15,7 +15,7 @@ class SurfacePlacementControllerTest {
         val c=controller(); val result=c.confirm()!!
         assertEquals(plant.id,result.objectPose.id); assertEquals("test-floor",result.detectedPlaneId)
         assertEquals(0.15f,result.objectPose.transform.position.y,1e-6f)
-        assertEquals(1.05f,plant.transform.position.y,0f)
+        assertEquals(0.14f,plant.transform.position.y,0f)
         assertNull(c.confirm())
     }
     @Test fun zeroPlanesAndWallsNeverOfferAPlacement() {

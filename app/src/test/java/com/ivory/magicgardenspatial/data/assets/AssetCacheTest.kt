@@ -39,4 +39,18 @@ class AssetCacheTest {
             assertTrue(runCatching { AssetCache(dir).prepare(asset().copy(id="../escape")) { bytes.inputStream() } }.isFailure)
         } finally { dir.deleteRecursively() }
     }
+    @Test fun anotherCreatorWinningDirectoryRaceStillAllowsVerifiedPreparation() {
+        val root=Files.createTempDirectory("asset-cache-create-race").toFile()
+        val dir=object:java.io.File(root,"models") {
+            override fun mkdirs():Boolean {
+                assertTrue(java.io.File(absolutePath).mkdirs()) // Another worker wins after isDirectory.
+                return false
+            }
+        }
+        try {
+            val file=AssetCache(dir).prepare(asset()) {bytes.inputStream()}
+            assertArrayEquals(bytes,file.readBytes())
+            assertTrue(java.io.File(dir.absolutePath).isDirectory)
+        } finally {root.deleteRecursively()}
+    }
 }

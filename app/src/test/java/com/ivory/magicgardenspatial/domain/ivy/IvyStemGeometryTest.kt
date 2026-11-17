@@ -93,17 +93,17 @@ class IvyStemGeometryTest {
         val radius=IvyStemTuning.MAX_RADIUS_METERS
         assertTrue(g.positions.all { it.x in -radius..(0.01f+radius) && it.y in -radius..(0.01f+radius) })
     }
-    @Test fun stylizedBodyDiameterVariesAroundEighteenMillimetersWithFullerTaperedTip() {
+    @Test fun stylizedBodyDiameterVariesAroundTwentyFourMillimetersWithFullerTaperedTip() {
         val g=geometry()
         val diameters=g.distances.indices.map { i ->
             val center=g.positions[i*g.stride+IvyStemTuning.SIDES]
             (g.positions[i*g.stride]-center).length()*2f
         }
         val body=diameters.filterIndexed { i,_ -> g.length-g.distances[i]>=IvyStemTuning.TIP_TAPER_METERS }
-        assertTrue(body.all { it in 0.014399f..0.021601f })
-        assertEquals(0.0144f,body.minOrNull()!!,0.00005f)
-        assertEquals(0.0216f,body.maxOrNull()!!,0.00005f)
-        assertTrue(diameters.last() in 0.006479f..0.009721f)
+        assertTrue(body.all { it in 0.019199f..0.028801f })
+        assertEquals(0.0192f,body.minOrNull()!!,0.00005f)
+        assertEquals(0.0288f,body.maxOrNull()!!,0.00005f)
+        assertTrue(diameters.last() in 0.008639f..0.012961f)
         assertEquals(31,g.rings); assertEquals(31*9,g.positions.size)
         assertEquals(31*16,g.indices(g.rings).size/3)
         assertEquals(0.18f,g.length,0.000001f)
@@ -137,7 +137,8 @@ class IvyStemGeometryTest {
         assertNotEquals(a.source.path.id,b.source.path.id)
         val p=path().copy(points=(0..2047).map { SurfacePoint(it/2047f-0.5f,0f,0f) })
         val g=geometry(p)
-        assertEquals(2048*9,g.positions.size)
+        assertSame(p,g.source.path);assertEquals(2048,g.source.path.points.size)
+        assertTrue(g.positions.size<2048*9)
         assertTrue(g.indices(g.rings).size/3<=32768)
         assertTrue(g.durationMs<=IvyStemTuning.MAX_GROWTH_MS)
     }

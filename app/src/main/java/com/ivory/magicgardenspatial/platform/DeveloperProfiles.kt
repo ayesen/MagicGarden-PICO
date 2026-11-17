@@ -1,0 +1,101 @@
+package com.ivory.magicgardenspatial.platform
+
+import com.ivory.magicgardenspatial.data.developer.DeveloperProfileFiles
+import com.ivory.magicgardenspatial.data.repository.*
+import com.ivory.magicgardenspatial.domain.bottle.ProductivityRewards
+import com.ivory.magicgardenspatial.domain.developer.DeveloperAction
+import com.ivory.magicgardenspatial.domain.progression.PlantRewardConfiguration
+import com.ivory.magicgardenspatial.domain.todo.*
+import java.io.File
+import java.util.UUID
+import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
+class GardenDataServices(val id:String,val directory:File,val rewards:ProductivityRewards,
+    val tasks:TodoTaskStore,val timer:PomodoroRuntime,val blocked:String?=null) {
+    val epoch=UUID.randomUUID().toString()
+    val ivy=com.ivory.magicgardenspatial.domain.ivy.IvyStrokeStore(FileIvyRepository(File(directory,FileIvyRepository.NAME)),blocked!=null)
+    val isTest get()=id!="player"
+    fun retire() {tasks.retireForDeveloperProfile();rewards.retireForDeveloperProfile();timer.retireForDeveloperProfile();ivy.retire()}
+}
+
+/** Process-owned profile boundary. Scenes and spatial-layout owners are deliberately not replaced. */
+class DeveloperProfiles(val player:File,val debugBuild:Boolean,private val config:PlantRewardConfiguration,
+    private val configError:String?=null, val files:DeveloperProfileFiles=DeveloperProfileFiles(player),
+    private val activateTimers:Boolean=true,private val dataChanged:suspend ()->Unit={}) {
+    private val mutex=Mutex()
+    private fun build(id:String,path:File,strict:Boolean,blocked:String?=null):GardenDataServices {
+        val error=blocked ?: configError
+        val rewards=ProductivityRewards(config,FileProgressionRepository(File(path,"progression-v1.bin"),config),error)
+        val repository=FileTodoTaskRepository(File(path,"todo-tasks-v1.txt"))
+        val loaded=if(strict) repository.load() else if(error!=null) runCatching {repository.load()}.getOrNull() else null
+        if(strict) {check(!checkNotNull(loaded).recoveryRequired);check(rewards.storageError.value==null) {rewards.storageError.value ?: "Invalid progression"}}
+        val snapshot=if(strict) FileTimerRepository(File(path,"pomodoro-timer-v1.txt")).load() else if(error!=null) runCatching {FileTimerRepository(File(path,"pomodoro-timer-v1.txt")).load()}.getOrNull() else null
+        val tasks=TodoTaskStore(repository,rewards=rewards,initialTasks=loaded?.tasks,readOnly=error!=null)
+        return GardenDataServices(id,path,rewards,tasks,PomodoroRuntime(path,rewards=rewards,
+            startPolling=false,initialSnapshot=snapshot,readOnly=error!=null),error)
+    }
+    private fun initial():GardenDataServices {
+        if(!debugBuild) return build("player",player,false)
+        return try {
+            val id=files.selected();build(id,files.directory(id),id!="player")
+        } catch(e:Exception) {
+            // Never silently activate writable player data after a broken developer pointer.
+            build("player",player,false,"Developer profile could not restore; protected player is read-only. ${e.message}")
+        }
+    }
+    private val mutable=MutableStateFlow(initial())
+    val services=mutable.asStateFlow()
+    @Volatile var busy=false;private set
+    init {if(activateTimers) mutable.value.timer.activate()}
+    suspend fun storageReady():Boolean=withContext(Dispatchers.IO) {debugBuild && runCatching {files.spaceAvailable()}.getOrDefault(false)}
+
+    internal suspend fun perform(action:DeveloperAction,expectedEpoch:String):String = withContext(NonCancellable+Dispatchers.IO) {
+        mutex.withLock {
+            check(debugBuild) {"Developer reset tools are unavailable in player builds"}
+            val old=mutable.value
+            check(old.epoch==expectedEpoch) {"Profile changed; confirm again"}
+            check(!action.resets || old.isTest) {"Use an isolated test profile before resetting"}
+            check(old.blocked==null) {old.blocked ?: "Profile blocked"}
+            check(files.spaceAvailable()) {"Insufficient storage: reset disabled; no files changed"}
+            busy=true
+            try {
+                if(action==DeveloperAction.RemoveIvy) {
+                    old.ivy.initialize()
+                    old.ivy.clearAll(File(old.directory,"ivy-clear-backups-v1"),old.id)
+                    dataChanged()
+                    old.ivy.flush() // Includes identity retirement of an interrupted live draft during Main cleanup.
+                    check(old.ivy.state.value.let {it.error==null && it.snapshot.strokes.isEmpty()})
+                    return@withLock "Remove All Ivy completed. Active: ${old.id}; saved=0. Verified backup: ${old.ivy.clearBackup?.absolutePath}"
+                }
+                check(old.tasks.initialize() is TaskResult.Success) {"Tasks need recovery"}
+                val result=old.ivy.snapshot {
+                old.timer.developerSnapshot {
+                    old.tasks.developerSnapshot {tasks ->
+                        old.rewards.developerSnapshot {checkpoint ->
+                            val candidate=if(action==DeveloperAction.ReturnPlayer) files.stageReturn(old.id)
+                                else files.stage(action,old.id,tasks,checkpoint,config)
+                            val next=build(candidate.id,candidate.directory,true)
+                            try { files.commit(candidate) }
+                            catch(failure:Exception) {
+                                val selected=runCatching {files.selected()}
+                                if(selected.isFailure) {old.retire();throw IllegalStateException("Commit outcome uncertain; restart required. Backup: ${candidate.backup}",failure)}
+                                if(selected.getOrNull()!=candidate.id) throw failure
+                                // Rename succeeded despite a later IO/reporting failure. Finish the publication.
+                            }
+                            old.retire()
+                            mutable.value=next
+                            if(activateTimers) next.timer.activate()
+                            "${action.title} completed. Active: ${if(next.isTest) "TEST ${next.id}" else "protected player"}. Verified backup: ${candidate.backup.absolutePath}"
+                        }
+                    }
+                }
+                }
+                dataChanged()
+                result
+            } finally {busy=false}
+        }
+    }
+}

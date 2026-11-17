@@ -14,11 +14,11 @@ class IvyLeafGrowthTest {
     @Test fun deterministicDistributionPreservesAuthorshipAndAlternatesSides() {
         val s=source();val before=s.path.copy()
         val plan=IvyLeafPlan.create(s)
-        assertEquals(6,plan.size);assertEquals(plan,IvyLeafPlan.create(s));assertNotEquals(plan,IvyLeafPlan.create(source(2)))
+        assertTrue(plan.size>6);assertEquals(plan,IvyLeafPlan.create(s));assertNotEquals(plan,IvyLeafPlan.create(source(2)))
         assertEquals(before,s.path);assertEquals(IvyGrowthOrigin.PlayerAuthored,s.origin)
-        assertEquals(listOf(1,-1,1,-1,1,-1),plan.map { it.side })
-        plan.zipWithNext().forEach { (a,b)->assertTrue(b.distance-a.distance in 0.11999f..0.18001f) }
-        assertTrue(plan.all { it.height in 0.08f..0.12f && it.assetIndex in 0..3 })
+        assertEquals(plan.indices.map { if(it%2==0) 1 else -1 },plan.map { it.side })
+        plan.zipWithNext().forEach { (a,b)->assertTrue(b.distance-a.distance in 0.17999f..0.24001f) }
+        assertTrue(plan.all { it.height in 0.14f..0.18f && it.assetIndex in 0..3 })
     }
     @Test fun proportionsAreMostlyPinkWithBothShapesAcrossStableStrokeSeeds() {
         val all=(1L..1000L).flatMap { IvyLeafPlan.create(source(it)) }
@@ -38,8 +38,11 @@ class IvyLeafGrowthTest {
             }
         }
     }
-    @Test fun shortAndInvalidPathsDoNotGrowAndNoLargeGapIsBridged() {
-        assertTrue(IvyLeafPlan.create(source(length=0.09f)).isEmpty())
+    @Test fun shortValidPathsHaveALeafButInvalidPathsAndLargeGapsCannotGrow() {
+        assertEquals(1,IvyLeafPlan.create(source(length=0.09f)).size)
+        val tiny=source().copy(path=IvyPath(100,"wall",listOf(SurfacePoint(0f,0f,0f),SurfacePoint(.006f,0f,0f))))
+        val leaf=IvyLeafPlan.create(tiny).single()
+        assertEquals(.003f,leaf.distance,0.000001f)
         val s=source();assertTrue(IvyLeafPlan.create(s.copy(path=s.path.copy(points=listOf(SurfacePoint(0f,0f,0f),SurfacePoint(1f,0f,0f))))).isEmpty())
         assertTrue(IvyLeafPlan.create(s.copy(path=s.path.copy(points=listOf(SurfacePoint(Float.NaN,0f,0f))))).isEmpty())
     }
@@ -50,16 +53,13 @@ class IvyLeafGrowthTest {
         assertEquals(0.54f,g.advance(400,true,true),0.00001f)
         assertEquals(1f,g.advance(700,true,true),0f)
     }
-    @Test fun reservationsAreFairForEverySequentialStrokeAndResetOnCleanup() {
-        val budget=IvyLeafBudget()
-        for(id in 1L..64L) {
-            val grant=budget.admit(id,6)
-            assertEquals(6,grant.count)
-            assertTrue(budget.reserved<=24)
-            if(id>4) assertEquals(listOf(id-4),grant.retired)
-        }
-        assertEquals(0,budget.admit(1,6).count) // Old render loops cannot resurrect retired foliage.
-        budget.clear();assertEquals(2,budget.admit(1,2).count)
+    @Test fun veryLongStrokeHasContinuousAttachmentSpacingThroughItsTailWithoutALeafCap() {
+        val s=source(length=12f);val plan=IvyLeafPlan.create(s)
+        assertTrue(plan.size>50)
+        assertTrue(plan.last().distance>11.7f)
+        assertTrue(12f-plan.last().distance<=IvyLeafTuning.MAX_SPACING_METERS+IvyLeafTuning.TIP_MARGIN_METERS)
+        plan.zipWithNext().forEach { (a,b)->assertTrue(b.distance-a.distance in 0.17999f..0.24001f) }
+        assertSame(s.path,s.copy().path)
     }
     @Test fun attachmentPositionAndOrientationFollowCurvedPathAndWallPose() {
         val s=source().copy(path=IvyPath(2,"curved",(0..100).map { SurfacePoint(it*0.01f,0.02f*kotlin.math.sin(it*0.05f),0f) }))

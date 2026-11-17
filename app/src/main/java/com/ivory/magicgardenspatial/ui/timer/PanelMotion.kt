@@ -12,7 +12,7 @@ data class PanelMotionPlan(val exitMillis: Int, val enterMillis: Int)
 object PanelMotionPolicy {
     fun desired(expanded: Boolean, phase: TimerPhase?) = when {
         expanded -> PanelSurface.Expanded
-        phase!=null && phase!=TimerPhase.Idle -> PanelSurface.Compact
+        phase!=null -> PanelSurface.Compact
         else -> PanelSurface.Hidden
     }
     fun plan(from: PanelSurface,to: PanelSurface) = when {

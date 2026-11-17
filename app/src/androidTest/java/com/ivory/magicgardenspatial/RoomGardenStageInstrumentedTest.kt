@@ -127,9 +127,9 @@ class RoomGardenStageInstrumentedTest {
         }
         repeat(3) { cycle ->
             click("Enter Garden")
-            await("Stage must enter Full Space with one root and exactly two loaded plants") {
+            await("Stage must enter Full Space with one root and exactly three loaded plants") {
                 app.getSelfSpaceState()==SpaceState.FULL_SPACE && RoomGardenScene.liveRoots.get()==1 &&
-                    RoomGardenScene.livePlants.get()==2
+                    RoomGardenScene.livePlants.get()==3
             }
             assertTrue("At most one Stage plane subscription",RoomPlaneSession.liveSubscriptions.get() in 0..1)
             click("Show detected planes")

@@ -5,6 +5,9 @@ import com.ivory.magicgardenspatial.content.assets.AssetModelLoader
 import com.ivory.magicgardenspatial.content.assets.TomatoClockFactory
 import com.ivory.magicgardenspatial.content.assets.TomatoClockInstance
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import com.ivory.magicgardenspatial.ui.roomgarden.SpacePresentation
 import com.ivory.magicgardenspatial.content.assets.TodoTreeFactory
 import com.ivory.magicgardenspatial.content.assets.TodoTreeInstance
 import com.ivory.magicgardenspatial.domain.model.*
@@ -18,7 +21,90 @@ import com.ivory.magicgardenspatial.ui.todo.TodoProjectionProfile
 import com.ivory.magicgardenspatial.ui.designsystem.GardenProjection
 import com.ivory.magicgardenspatial.ui.designsystem.ProjectionProfile
 
-internal class GardenScene {
+internal class GardenScene(private var pomodoroAvailable:Boolean = true,private val modeOwner:SpaceEntityOwner?=null) {
+    private var modeLease:SpacePresentation.Lease?=null
+    private var presented=modeOwner==null
+    private var treePlacementVisible=true
+    private fun applyVisibility() {
+        magic?.root?.enabled=presented && magicPlaced
+        tree?.root?.enabled=presented && treePlacementVisible
+        setPomodoroAvailable(pomodoroAvailable)
+        if(!presented) panelRoots.forEach {it.enabled=false}
+    }
+    private var magic:com.ivory.magicgardenspatial.content.assets.MagicTreeInstance?=null
+    private var magicPlaced=false
+    private var magicPanel:Entity?=null
+    /** Rune VFX rig under the tree's ring anchor; closed before the tree root is destroyed. */
+    private var runeVfx:MagicTreeRuneVfx?=null
+    fun magicTree()=magic
+    /** True only while [tree] is still this scene's admitted Shared Magic Tree and the mode lease accepts. */
+    fun ownsMagicTree(tree:com.ivory.magicgardenspatial.content.assets.MagicTreeInstance)=owner!=null && magic===tree && (modeOwner==null || modeLease?.registered!=false)
+    fun runeVfxAttached(rig:MagicTreeRuneVfx) {if(runeVfx!==rig) runeVfx?.close();runeVfx=rig}
+    suspend fun loadMagicTree(loader:AssetModelLoader,pose:PotTransform?) {
+        if(magic!=null) return
+        val parent=owner ?: return
+        modeOwner?.observe();val ticket=modeLease?.ticket()
+        if(modeOwner!=null && ticket==null) throw CancellationException("Shared mode inactive")
+        val instance=com.ivory.magicgardenspatial.content.assets.MagicTreeFactory(loader).create(
+            MagicTreeModel.SharedId,pose ?: PotTransform(),MagicTreeModel.SharedHeight,parent,
+            beforeAttach={if(modeOwner?.qaHooksAllowed==true) SpaceVisualDiagnostics.beforeSharedAdmission?.invoke("MAGIC_TREE",it)},
+            admit={modeOwner?.observe();owner===parent && (modeOwner==null || modeLease?.accepts(ticket)==true)})
+        try {
+            currentCoroutineContext().ensureActive();modeOwner?.observe()
+            if(owner!==parent || (modeOwner!=null && modeLease?.accepts(ticket)!=true)) throw CancellationException("Stale Shared Magic Tree")
+            magic=instance;magicPlaced=pose!=null;applyVisibility()
+            SpaceEntityOwner.trace("IMPORT_ATTACH","space=Shared type=MAGIC_TREE entity=${instance.root.id} owner=${parent.id} generation=${ticket?.generation}")
+        } catch(e:Exception) {instance.destroy();throw e}
+    }
+    fun bindMagicPanel(panel:Entity?,scale:Float,visible:Boolean,expanded:Boolean=true) {
+        panel ?: return
+        if(magicPanel!==panel) magicPanel?.enabled=false
+        registerPanel(panel);magicPanel=panel
+        val plant=magic ?: run {panel.enabled=false;return}
+        plant.bindPanel(panel,scale,visible && presented && magicPlaced,expanded)
+        TreePanelDiagnostics.sharedVisible=panel.enabled
+        TreePanelDiagnostics.sharedRoot=plant.root.id.toString()
+        plant.root.transform().position.let {TreePanelDiagnostics.sharedPosition=PotVector(it.x,it.y,it.z)}
+    }
+    /** Only an unsaved new tree is fitted. Existing plant/menu poses are immutable obstacles. */
+    fun placeMagicIfNeeded(save:(PotTransform)->Unit):Boolean {
+        if(magicPlaced || !presented) return magicPlaced
+        val plant=magic ?: return false;val parent=owner ?: return false;val half=halfExtent ?: return false
+        val panel=magicPanel ?: return false
+        plant.root.enabled=true;panel.enabled=true
+        val obstacles=(instances.values.toList()+listOfNotNull(clock,tree)).map {it.visualBounds(parent)}+
+            panelRoots.filter {it!==panel && it.enabled}.map {it.getVisualBounds(parent,true,true)}
+        for(y in listOf(-0.05f,-0.2f,0.1f,0.25f)) for(z in listOf(-0.38f,-0.25f,0f,0.2f)) for(x in listOf(-0.3f,0.3f,0f,-0.15f,0.15f)) {
+            plant.root.transform().setPosition(Vector3(x,y,z))
+            val b=plant.presentationBox(parent,com.ivory.magicgardenspatial.ui.magictree.MagicTreePanels.Expanded.widthMeters)
+            if(b.min.x < -half.x || b.max.x > half.x || b.min.y < -half.y || b.max.y > half.y-CONTROL_CLEARANCE_METERS || b.min.z < -half.z || b.max.z > half.z) continue
+            if(obstacles.filterNot {it.isEmpty()}.any {n -> b.min.x<n.max.x+GAP && b.max.x>n.min.x-GAP && b.min.y<n.max.y+GAP && b.max.y>n.min.y-GAP && b.min.z<n.max.z+GAP && b.max.z>n.min.z-GAP}) continue
+            magicPlaced=true;save(plant.snapshotObject().transform)
+            Log.i(GARDEN_TAG,"MAGIC_TREE_PLACED bounds=$b half=$half")
+            return true
+        }
+        plant.root.enabled=false;panel.enabled=false
+        Log.w(GARDEN_TAG,"MAGIC_TREE_NO_FIT half=$half existingPlacementsPreserved=true")
+        return false
+    }
+    internal var plantPress:(()->Unit)?=null
+    internal var plantTap:((Entity?)->Unit)?=null
+    fun dispatchPlantPress() {if(presented) plantPress?.invoke()}
+    fun dispatchPlantTap(hit:Entity?) {if(!presented) return;Log.i(GARDEN_TAG,"UI_PLANT_TAP target=${hit?.id} resolved=${resolve(hit)?.type}");plantTap?.invoke(hit)}
+    fun plantRoot(type:SpatialObjectType):Entity?=when(type) {
+        SpatialObjectType.MAGIC_TREE -> magic?.root
+        SpatialObjectType.TODO_TREE -> tree?.root
+        SpatialObjectType.TOMATO_CLOCK -> clock?.root
+        else -> null
+    }
+    private var clockPlacementVisible=true
+    fun setPomodoroAvailable(available:Boolean) {
+        if(modeLease?.registered==false) return
+        pomodoroAvailable=available
+        PomodoroUnlockGate.apply(clock?.root,presented && available && clockPlacementVisible,"Shared")
+        loadingMarker?.enabled=presented && available
+        if(!available) timerPanel?.enabled=false
+    }
     private var owner: Entity?=null
     private var factory: FlowerpotVisualFactory?=null
     private var content: SpatialViewContent?=null
@@ -49,18 +135,24 @@ internal class GardenScene {
     fun create(content: SpatialViewContent) {
         check(owner==null)
         this.content=content
-        owner=Entity().apply { setName("GardenPlacementOwner"); content.addEntity(this) }
+        GardenInputDiagnostics.scene=java.lang.ref.WeakReference(this)
+        owner=Entity().apply { setName("GardenPlacementOwner") }
+        modeLease=modeOwner?.register(checkNotNull(owner)) {presented=it;applyVisibility()}
+        content.addEntity(checkNotNull(owner))
         factory=FlowerpotFactory()
         Log.i(GARDEN_TAG,"MULTI_SCENE_READY owner=${owner?.id}")
     }
     fun reconcile(pots: List<FlowerpotData>,draggingId: String?,clockData: TomatoClockData?=null, treeData: TodoTreeData?=null) {
+        if(modeLease?.registered==false) return
         val parent=owner ?: return
-        val ids=pots.map { it.id }.toSet()
+        // Filter only the projection; never filter the persisted ViewModel layout.
+        val visiblePots = if (com.ivory.magicgardenspatial.platform.DeveloperFeatures.experimentalFlowerpots) pots else emptyList()
+        val ids=visiblePots.map { it.id }.toSet()
         instances.keys.filterNot { it in ids }.forEach { id ->
             instances.remove(id)?.destroy(); applied.remove(id)
             Log.i(GARDEN_TAG,"POT_REMOVED id=$id count=${instances.size}")
         }
-        pots.forEach { data ->
+        visiblePots.forEach { data ->
             val instance=instances[data.id] ?: checkNotNull(factory).create(data).also {
                 parent.addChild(it.root); instances[data.id]=it
                 Log.i(GARDEN_TAG,"POT_CREATED id=${data.id} entity=${it.root.id} transform=${data.transform} bounds=${it.visualBounds(parent)}")
@@ -79,21 +171,34 @@ internal class GardenScene {
     suspend fun loadTodoTree(loader: AssetModelLoader, data: TodoTreeData) {
         if(tree != null) return
         val parent = owner ?: return
+        modeOwner?.observe()
+        val ticket=modeLease?.ticket()
+        if(modeOwner!=null && ticket==null) throw CancellationException("Shared mode inactive")
+        SpaceEntityOwner.trace("IMPORT_BEGIN","type=TODO_TREE owner=${parent.id} lease=${ticket?.owner} generation=${ticket?.generation}")
         val started = android.os.SystemClock.elapsedRealtime()
-        val instance = TodoTreeFactory(loader).create(data, parent)
-        if(owner !== parent) { instance.destroy(); throw CancellationException("Scene disposed") }
-        tree = instance; appliedTree = data
+        val instance = try {TodoTreeFactory(loader).create(data, parent,
+            beforeAttach={if(modeOwner?.qaHooksAllowed==true) SpaceVisualDiagnostics.beforeSharedAdmission?.invoke("TODO_TREE",it)},
+            admit={modeOwner?.observe();owner===parent && (modeOwner==null || modeLease?.accepts(ticket)==true)})}
+        catch(e:Exception) {SpaceEntityOwner.trace("IMPORT_REJECT","type=TODO_TREE owner=${parent.id} generation=${ticket?.generation} reason=${e.message}");throw e}
+        try {
+            currentCoroutineContext().ensureActive();modeOwner?.observe()
+            if(owner !== parent || (modeOwner!=null && modeLease?.accepts(ticket)!=true)) throw CancellationException("Stale Shared import")
+            tree = instance; appliedTree = data;applyVisibility()
+            SpaceEntityOwner.trace("IMPORT_ATTACH","type=TODO_TREE entity=${instance.root.id} uuid=${instance.root.getUUID()} owner=${parent.id} lease=${ticket?.owner} generation=${ticket?.generation}")
+        } catch(e:Exception) {instance.destroy();SpaceEntityOwner.trace("IMPORT_REJECT","type=TODO_TREE entity=${instance.root.id} owner=${parent.id} generation=${ticket?.generation} reason=${e.message}");throw e}
         Log.i(GARDEN_TAG,"TODO_TREE_LOAD_COMPLETE id=${data.id} durationMs=${android.os.SystemClock.elapsedRealtime()-started}")
     }
     fun placeTreeIfNeeded(onPlaced: (String, PotTransform)->Unit, onUnavailable: ()->Unit) {
+        if(!presented) return
         val instance=tree ?: return
         if(halfExtent==null || treePlacementAttempted) return
         treePlacementAttempted=true
         val pose=findPlacement(instance, instances.values.toList()+listOfNotNull(clock?.takeIf { it.root.enabled }))
-        if(pose!=null) { treePlacementAttempted=true; instance.root.enabled=true; onPlaced(instance.id,pose) }
-        else { instance.root.enabled=false; onUnavailable() }
+        if(pose!=null) { treePlacementAttempted=true;treePlacementVisible=true; instance.root.enabled=true; onPlaced(instance.id,pose) }
+        else {treePlacementVisible=false;instance.root.enabled=false; onUnavailable() }
     }
     fun showLoadingMarker(data: TomatoClockData) {
+        if(!pomodoroAvailable) return
         val parent=owner ?: return
         if(loadingMarker!=null) return
         val material=com.pico.spatial.core.ecs.resource.UnlitMaterial.create().apply {
@@ -103,31 +208,48 @@ internal class GardenScene {
             com.pico.spatial.core.ecs.resource.MeshResource.createSphere(0.035f),material).apply {
             setName("TomatoLoadingMarker"); applyTransform(data.transform); parent.addChild(this)
         }
+        loadingMarker?.enabled=presented && pomodoroAvailable
         com.ivory.magicgardenspatial.platform.StartupTrace.mark("PLACEHOLDER_CREATED")
     }
     suspend fun loadTomatoClock(loader: AssetModelLoader, data: TomatoClockData) {
+        if(clock!=null) return
         val parent = owner ?: return
-        val instance = TomatoClockFactory(loader).create(data, parent)
-        if (owner !== parent) { instance.destroy(); throw CancellationException("Scene disposed while loading model") }
-        clock = instance
-        appliedClock = data
-        loadingMarker?.destroy(); loadingMarker=null
+        modeOwner?.observe()
+        val ticket=modeLease?.ticket()
+        if(modeOwner!=null && ticket==null) throw CancellationException("Shared mode inactive")
+        SpaceEntityOwner.trace("IMPORT_BEGIN","type=TOMATO_CLOCK owner=${parent.id} lease=${ticket?.owner} generation=${ticket?.generation}")
+        val instance = try {TomatoClockFactory(loader).create(data,parent,
+            beforeAttach={if(modeOwner?.qaHooksAllowed==true) SpaceVisualDiagnostics.beforeSharedAdmission?.invoke("TOMATO_CLOCK",it)},
+            admit={modeOwner?.observe();owner===parent && (modeOwner==null || modeLease?.accepts(ticket)==true)})}
+        catch(e:Exception) {SpaceEntityOwner.trace("IMPORT_REJECT","type=TOMATO_CLOCK owner=${parent.id} generation=${ticket?.generation} reason=${e.message}");throw e}
+        try {
+            currentCoroutineContext().ensureActive();modeOwner?.observe()
+            if(owner !== parent || (modeOwner!=null && modeLease?.accepts(ticket)!=true)) throw CancellationException("Stale Shared import")
+            clock = instance;setPomodoroAvailable(pomodoroAvailable);appliedClock = data
+            loadingMarker?.destroy(); loadingMarker=null
+            SpaceEntityOwner.trace("IMPORT_ATTACH","type=TOMATO_CLOCK entity=${instance.root.id} uuid=${instance.root.getUUID()} owner=${parent.id} lease=${ticket?.owner} generation=${ticket?.generation}")
+        } catch(e:Exception) {instance.destroy();SpaceEntityOwner.trace("IMPORT_REJECT","type=TOMATO_CLOCK entity=${instance.root.id} owner=${parent.id} generation=${ticket?.generation} reason=${e.message}");throw e}
     }
     fun placeClockIfNeeded(onPlaced: (String, PotTransform) -> Unit, onUnavailable: () -> Unit) {
         val instance = clock ?: return
         if (halfExtent == null || clockPlacementAttempted) return
+        // A locked model or minimized window has no usable presentation bounds yet.
+        // Do not turn that transient state into a permanent failed-placement decision.
+        if(!pomodoroAvailable || !instance.root.enabled || instance.visualBounds(owner).isEmpty()) return
         clockPlacementAttempted = true
-        val transform = findPlacement(instance, instances.values.toList())
+        val transform = findPlacement(instance, instances.values.toList()+listOfNotNull(tree?.takeIf {it.root.enabled}))
         if (transform != null) {
             Log.i(GARDEN_TAG, "TOMATO_PLACED id=${instance.id} transform=$transform bounds=${instance.visualBounds(owner)}")
             onPlaced(instance.id, transform)
         } else {
+            clockPlacementVisible=false
             instance.root.enabled = false
             onUnavailable()
         }
     }
     fun registerPanel(panel: Entity?) { panel?.let { panelRoots.add(it) } }
     fun attachTodoPanel(panel: Entity?, visible: Boolean, panelScale: Float, profile: TodoProjectionProfile) {
+        if(modeLease?.registered==false) return
         val instance=tree ?: return
         panel ?: return
         registerPanel(panel)
@@ -162,9 +284,10 @@ internal class GardenScene {
                 previousTodoFit=fit
             }
         }
-        panel.enabled=todoPanelVisible && instance.root.enabled && fit!=null
+        panel.enabled=presented && todoPanelVisible && instance.root.enabled && fit!=null
     }
     fun attachTimerPanel(panel: Entity?, visible: Boolean, panelScale: Float, profile: ProjectionProfile) {
+        if(modeLease?.registered==false) return
         val instance=clock ?: return
         panel ?: return
         registerPanel(panel)
@@ -184,6 +307,8 @@ internal class GardenScene {
     }
     /** Called after every live drag transform as well as every declarative panel update. */
     fun refreshTimerPanel() {
+        magicPanel?.let {it.transform().setPosition(it.transform().position)}
+        if(modeLease?.registered==false) return
         refreshTodoPanel()
         val instance=clock ?: return
         val panel=timerPanel ?: return
@@ -215,7 +340,7 @@ internal class GardenScene {
                 previousPanelFit=fit
             }
         } else if(projectionRequested) Log.w(GARDEN_TAG,"TIMER_PANEL_NO_FIT anchor=$anchor half=$half")
-        panel.enabled=projectionRequested && instance.root.enabled && fit!=null
+        panel.enabled=presented && projectionRequested && instance.root.enabled && fit!=null
         if(timerPanelVisible!=panel.enabled) {
             timerPanelVisible=panel.enabled
             Log.i(GARDEN_TAG,"TIMER_PANEL_VISIBILITY visible=${panel.enabled} clock=${instance.id}")
@@ -268,21 +393,41 @@ internal class GardenScene {
         Log.i(GARDEN_TAG,"P0_INPUT_TARGET purpose="+purpose+" hit="+hit?.id+
             " uuid="+hit?.getUUID()+" name="+hit?.getName()+" enabled="+hit?.enabled+
             " resolved="+target?.id+" kind="+target?.type+" panel="+isPanelHit(hit))
-        return if(purpose=="tap") target?.type==SpatialObjectType.TOMATO_CLOCK || target?.type==SpatialObjectType.TODO_TREE else target!=null
+        return if(purpose=="tap") target?.type==SpatialObjectType.TOMATO_CLOCK || target?.type==SpatialObjectType.TODO_TREE || target?.type==SpatialObjectType.MAGIC_TREE else target!=null
     }
     fun isTomatoHit(hit: Entity?) = resolve(hit)?.type == SpatialObjectType.TOMATO_CLOCK
     fun resolve(hit: Entity?): SpatialObjectInstance? {
+        if(!presented) return null
         if (isPanelHit(hit)) return null
         var node=hit
         while(node!=null) {
             instances.values.firstOrNull { it.root==node }?.let { return it }
+            magic?.takeIf {it.root==node && it.root.enabled}?.let {return it}
             tree?.takeIf { it.root == node && it.root.enabled }?.let { return it }
             clock?.takeIf { it.root == node && it.root.enabled }?.let { return it }
             node=node.getParent()
         }
         return null
     }
-    fun get(id: String): SpatialObjectInstance? = instances[id] ?: clock?.takeIf { it.id == id } ?: tree?.takeIf { it.id == id }
+    fun get(id: String): SpatialObjectInstance? = magic?.takeIf {it.id==id} ?: instances[id] ?: clock?.takeIf { it.id == id } ?: tree?.takeIf { it.id == id }
+    fun hudObstacles(): List<HudBox> {
+        val parent = owner ?: return emptyList()
+        val bodies = (instances.values.toList()+listOfNotNull(clock,tree,magic)).mapNotNull { instance ->
+            val b = instance.visualBounds(parent)
+            if (b.isEmpty()) null else HudBox(PotVector(b.min.x,b.min.y,b.min.z),PotVector(b.max.x,b.max.y,b.max.z))
+        }
+        val projected = listOfNotNull(previousPanelFit.takeIf { timerPanelVisible == true },
+            previousTodoFit.takeIf { todoPanel?.enabled == true }).map { fit ->
+            HudBox(PotVector(fit.corners.minOf { it.x },fit.corners.minOf { it.y },fit.corners.minOf { it.z }),
+                PotVector(fit.corners.maxOf { it.x },fit.corners.maxOf { it.y },fit.corners.maxOf { it.z }))
+        }
+        return bodies + projected + panelRoots.filter { it.enabled }.mapNotNull { panel ->
+            val b = panel.getVisualBounds(parent,true,true)
+            if (b.isEmpty()) null else HudBox(PotVector(b.min.x,b.min.y,b.min.z),PotVector(b.max.x,b.max.y,b.max.z))
+        }
+    }
+    // Polish: the unsaved default sits near the volume's mid height instead of its top (saved poses win).
+    fun hudDefaultReference(): PotVector? = halfExtent?.let { UiComfortDefaults.sharedMenuReference(PotVector(it.x,it.y,it.z)) }
     fun measureRegion(content: SpatialViewContent) {
         val parent=owner ?: return
         val corner=content.convertPosition(Vector3.ZERO,ViewCoordinateSpace.Local,parent)
@@ -303,8 +448,11 @@ internal class GardenScene {
         val half=halfExtent ?: return null
         val b=instance.visualBounds(parent)
         if(b.isEmpty()) return null
-        val low=Vector3(-half.x,-half.y,-half.z)-b.min
-        val high=Vector3(half.x,half.y-CONTROL_CLEARANCE_METERS,half.z)-b.max
+        val presentation=(instance as? com.ivory.magicgardenspatial.content.assets.MagicTreeInstance)?.presentationBox(parent,com.ivory.magicgardenspatial.ui.magictree.MagicTreePanels.Expanded.widthMeters)
+        val min=presentation?.min?.let {Vector3(it.x,it.y,it.z)} ?: b.min
+        val max=presentation?.max?.let {Vector3(it.x,it.y,it.z)} ?: b.max
+        val low=Vector3(-half.x,-half.y,-half.z)-min
+        val high=Vector3(half.x,half.y-CONTROL_CLEARANCE_METERS,half.z)-max
         if(low.x>high.x || low.y>high.y || low.z>high.z) {
             Log.w(GARDEN_TAG,"POT_NO_FIT id=${instance.id} bounds=$b half=$half"); return null
         }
@@ -338,6 +486,17 @@ internal class GardenScene {
         return null
     }
     fun destroy() {
+        modeOwner?.release(owner,modeLease);modeLease=null;presented=modeOwner==null
+        plantPress=null;plantTap=null
+        if(GardenInputDiagnostics.scene?.get()===this) GardenInputDiagnostics.scene=null
+        // The SpatialView owns these canvases. Release parenting, not their SDK lifetime.
+        panelRoots.forEach {panel ->
+            var ancestor=panel.getParent()
+            while(ancestor!=null && ancestor!==owner) ancestor=ancestor.getParent()
+            if(ancestor!=null) panel.getParent()?.removeChild(panel)
+        }
+        runeVfx?.close();runeVfx=null
+        magic=null;magicPlaced=false;magicPanel=null
         owner?.destroy(); instances.clear(); applied.clear(); tree=null; appliedTree=null; treePlacementAttempted=false; panelRoots.clear(); todoPanel=null; todoProfile=null; previousTodoFit=null; previousTreeRayProbe=null
         loadingMarker=null; timerPanel=null; timerPanelVisible=null; projection=null; previousPanelFit=null; projectionDiagnosticPending=true; projectionRequested=false; factory?.close(); factory=null; owner=null; content=null; halfExtent=null; clock=null; appliedClock=null; clockPlacementAttempted=false
         Log.i(GARDEN_TAG,"MULTI_SCENE_DESTROYED")
@@ -348,3 +507,5 @@ internal class GardenScene {
         private const val CONTROL_CLEARANCE_METERS=0.12f
     }
 }
+
+internal object GardenInputDiagnostics { @Volatile var scene:java.lang.ref.WeakReference<GardenScene>?=null }

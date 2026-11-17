@@ -58,7 +58,7 @@ data class IvyWall(val id:String,val local:DetectedSurface,val pose:IvyWallPose)
 /** Future vine generator input: exact transient plane UUID and immutable anchor-local path. No render types or IO. */
 data class IvyRawSample(val timeMs:Long,val point:SurfacePoint)
 data class IvyPath(val id:Long,val planeId:String,val points:List<SurfacePoint>,val rawSamples:List<IvyRawSample> = emptyList(),
-                   val outwardNormal:SurfacePoint? = null)
+                   val outwardNormal:SurfacePoint? = null,val variationKey:String=planeId)
 data class IvyCursor(val planeId:String,val point:SurfacePoint)
 
 /** Meter/second tuning. No extrapolation: every rendered segment must be covered by current triangles. */
@@ -83,9 +83,10 @@ object IvyStabilization {
     const val MIN_POSE_QUATERNION_DOT=0.99985f // about two degrees
     const val MAX_STROKES=64
     const val MAX_POINTS_PER_STROKE=2048
-    const val MAX_SESSION_POINTS=16384
+    // Storage envelope for ten retained strokes plus one uncommitted draft. Per-stroke sampling is unchanged.
+    const val MAX_SESSION_POINTS=MAX_POINTS_PER_STROKE*(IvyStrokeTuning.MAX_IVY_STROKES+1)
     const val MAX_RAW_PER_STROKE=2048
-    const val MAX_SESSION_RAW=8192
+    const val MAX_SESSION_RAW=MAX_RAW_PER_STROKE*(IvyStrokeTuning.MAX_IVY_STROKES+1)
     const val HOVER_FRESH_MS=250L
     const val MAX_NATIVE_EVENT_AGE_MS=250L
     const val RENDER_TICK_MS=33L
@@ -145,6 +146,26 @@ class IvyDrawing(private val onEnd:(IvyStrokeEnd)->Unit = {}) {
     private var lastWall:IvyWall?=null
     private var total=0
     private var rawTotal=0
+    /** Restoration only; sampler/filter/trigger bodies are unchanged. Identity never restarts at one. */
+    fun reserveIds(nextId:Long) {require(nextId in 1 until Long.MAX_VALUE);serial=maxOf(serial,nextId-1)}
+    fun restoreCompleted(path:IvyPath):Boolean {
+        if(path.id==active?.id || paths.any {it.id==path.id}) return false
+        if(paths.size>=10 || total+path.points.size>IvyStabilization.MAX_SESSION_POINTS ||
+            rawTotal+path.rawSamples.size>IvyStabilization.MAX_SESSION_RAW) return false
+        paths=(paths+path).sortedBy {it.id};total+=path.points.size;rawTotal+=path.rawSamples.size;serial=maxOf(serial,path.id);revision++
+        return true
+    }
+    fun clearCompleted() {retireCompleted(paths.map {it.id}.toSet())}
+    /** Post-completion ownership cleanup only. Never changes the active sampler/filter/trigger latch. */
+    fun retireCompleted(ids: Set<Long>) {
+        if(ids.isEmpty()) return
+        val removed=paths.filter { it.id in ids }
+        if(removed.isEmpty()) return
+        paths=paths.filterNot { it.id in ids }
+        total-=removed.sumOf { it.points.size }
+        rawTotal-=removed.sumOf { it.rawSamples.size }
+        revision++
+    }
     fun enter() { if(!planting) { planting=true; wasPressed=true; cursor=null; revision++ } }
     /** A native DOWN is an explicit fresh press, unlike a held polling snapshot. */
     fun freshPress() { if(planting && active==null) wasPressed=false }

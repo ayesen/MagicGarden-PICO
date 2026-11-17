@@ -5,9 +5,9 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class TimerPresentationTest {
-    @Test fun collapsedIdleHasNoUiAndExpandedIdleHasFullTime() {
+    @Test fun collapsedIdleHasCompactUiAndExpandedIdleHasFullTime() {
         val timer=TimerSnapshot(TimerPhase.Idle,1_500_000,1_500_000)
-        assertFalse(TimerPresentation.from(false,timer).visible)
+        assertTrue(TimerPresentation.from(false,timer).visible)
         val expanded=TimerPresentation.from(true,timer)
         assertTrue(expanded.visible); assertTrue(expanded.expanded); assertEquals("25:00",expanded.time)
     }

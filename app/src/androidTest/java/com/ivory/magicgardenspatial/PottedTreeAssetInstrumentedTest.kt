@@ -17,7 +17,7 @@ import java.util.UUID
 class PottedTreeAssetInstrumentedTest {
     @Test fun replacementHasVerifiedCacheCoreGeometryAndOpaqueEmbeddedPbr() {
         val app=InstrumentationRegistry.getInstrumentation().targetContext
-        val definition=SpatialAssetCatalog.TodoTree
+        val definition=SpatialAssetCatalog.TodoTreeOriginal
         val directory=File(app.cacheDir,"potted-tree-test-${UUID.randomUUID()}")
         try {
             val file=AssetCache(directory).prepare(definition) { app.assets.open(definition.assetPath) }

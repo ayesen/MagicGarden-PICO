@@ -58,13 +58,13 @@ class GardenViewModel(
                 val saved = withContext(io) { layouts.load() }
                 val pots = saved ?: edits.add(emptyList(), PotTransform())
                 // A clock file error must not disable the established flowerpot workflow.
-                val clockResult = withContext(io) { runCatching { clocks?.loadOrCreate { TomatoClockData(UUID.randomUUID().toString()) } } }
+                val clockResult = withContext(io) { runCatching { clocks?.loadOrCreate { TomatoClockData(UUID.randomUUID().toString(),CorePlantArrangement.pose(SpatialObjectType.TOMATO_CLOCK,false)) } } }
                 val clockLoad = clockResult.getOrNull()
                 val savedClock = clockLoad?.first
                 val clockError = clockResult.exceptionOrNull() ?: savedClock?.takeIf { clock -> pots.any { it.id == clock.id } }
                     ?.let { IllegalArgumentException("Clock ID duplicates a flowerpot ID") }
                 val clock = if (clockError == null) savedClock else null
-                val treeResult = withContext(io) { runCatching { trees?.loadOrCreate { TodoTreeData(UUID.randomUUID().toString()) } } }
+                val treeResult = withContext(io) { runCatching { trees?.loadOrCreate { TodoTreeData(UUID.randomUUID().toString(),CorePlantArrangement.pose(SpatialObjectType.TODO_TREE,false)) } } }
                 val treeLoad = treeResult.getOrNull()
                 val tree = treeLoad?.first?.also { candidate ->
                     require(pots.none { it.id == candidate.id } && clock?.id != candidate.id) { "Tree ID collision" }
@@ -72,8 +72,8 @@ class GardenViewModel(
                 treeResult.exceptionOrNull()?.let { System.err.println("MagicGardenPersistence TREE_LOAD_FAILED: $it") }
                 tree?.let { println("MagicGardenPersistence TREE_LOADED id=${it.id} transform=${it.transform}") }
                 mutableState.value = GardenUiState(pots = pots, tomatoClock = clock,
-                    todoTree = tree, treeNeedsPlacement = treeLoad?.second == true,
-                    clockNeedsPlacement = clockLoad?.second == true,
+                    todoTree = tree, treeNeedsPlacement = false,
+                    clockNeedsPlacement = false,
                     assetError = treeResult.exceptionOrNull()?.let { "Tree layout could not load; saved data preserved." } ?: clockError?.let { "Clock layout could not load; flowerpots are still available." },
                     loading = false, message = "Layout loaded")
                 clockError?.let { System.err.println("MagicGardenPersistence CLOCK_LOAD_FAILED: $it") }

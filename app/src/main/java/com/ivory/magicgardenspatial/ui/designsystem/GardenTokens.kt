@@ -6,6 +6,7 @@ import androidx.compose.ui.unit.sp
 
 /** User-specified brand palette; never overrides PicoTheme's native ColorScheme roles. */
 object GardenPalette {
+    val SeedReadyRed = Color(0xFFEE4444) // design-style: fixed-figma-color user-requested red seed-ready notification
     // Neutral disabled controls requested by the UI QA specification.
     val DisabledContainer = Color(0xFF454545) // design-style: fixed-figma-color user-requested neutral disabled container (QA token)
     val DisabledContent = Color(0xFFB5B5B5) // design-style: fixed-figma-color user-requested neutral disabled label (QA token)
@@ -17,12 +18,31 @@ object GardenPalette {
     val TomatoCoral = Color(0xFFE78772) // design-style: fixed-figma-color existing Enchanted Botanical design-system token
     val MysticLilac = Color(0xFFC7B3E8) // design-style: fixed-figma-color existing Enchanted Botanical design-system token
 }
+/**
+ * Semantic text roles for content on the dark botanical surface ([GardenPalette.ForestInk]).
+ * UI code picks a role, not a raw colour. Every role keeps >= 4.5:1 contrast on the surface
+ * (pinned by GardenContrastTest). Never place [GardenPalette.ForestInk] text on the panel itself.
+ */
+object GardenText {
+    /** Default body text. Also the panel's default content colour (see EnchantedPanel). */
+    val Primary = GardenPalette.Parchment
+    /** Supporting captions and quiet status lines. */
+    val Supporting = GardenPalette.SageGreen
+    /** Section titles and positive emphasis. */
+    val Title = GardenPalette.MagicGold
+    /** Player-facing problems that need action. */
+    val Alert = GardenPalette.TomatoCoral
+    /** Text on a filled gold / sage control. */
+    val OnControl = GardenPalette.ForestInk
+}
 object GardenType {
     val Countdown = 112.sp
     val Title = 28.sp
     val Body = 24.sp
     val Caption = 20.sp
     val CharmTime = 44.sp
+    /** Smallest size allowed for player-facing text on a panel. */
+    val Minimum = 20.sp
 }
 object GardenSpace {
     val Small = 8.dp

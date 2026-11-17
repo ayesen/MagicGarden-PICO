@@ -16,7 +16,7 @@ data class TimerPresentation(val visible: Boolean, val expanded: Boolean, val ti
                 TimerPhase.Completed -> "Completed"
                 null -> "Loading timer"
             }
-            return TimerPresentation(expanded || (timer != null && timer.phase != TimerPhase.Idle),
+            return TimerPresentation(expanded || timer != null,
                 expanded, time, status, timer?.phase, timer?.sessionType, timer?.page ?: PomodoroPage.Selection)
         }
     }
@@ -41,5 +41,5 @@ object SessionNavigation {
     fun page(timer: TimerSnapshot?) = timer?.page ?: PomodoroPage.Selection
     fun canBack(phase: TimerPhase?) = phase != null && phase != TimerPhase.Running
     fun canExpandCompact(expanded: Boolean, phase: TimerPhase?, interactive: Boolean) =
-        !expanded && interactive && phase != null && phase != TimerPhase.Idle
+        !expanded && interactive && phase != null
 }

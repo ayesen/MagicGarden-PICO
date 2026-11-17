@@ -39,7 +39,8 @@ class TodoTreeTapPolicyTest {
     }
     @Test fun compoundColliderStaysInsideVisualEnvelopeAndAvoidsFullWidthPotBox() {
         val profile=PottedTreeColliderGeometry
-        assertEquals(SpatialAssetCatalog.TodoTree.sha256,profile.RuntimeSha256)
+        // The low-poly replacement preserves the original normalized collider envelope.
+        assertEquals(SpatialAssetCatalog.TodoTreeOriginal.sha256,profile.RuntimeSha256)
         val e=profile.envelope
         profile.bands.forEach { band ->
             assertTrue(band.size.x>0f && band.size.y>0f && band.size.z>0f)

@@ -50,7 +50,7 @@ class IvySceneDiagnosticInstrumentedTest {
         try {
             await("Loaded plants and eligible walls") {
                 var ready=false
-                inst.runOnMainSync { ready=RoomGardenScene.livePlants.get()==2 && RoomIvySession.current?.trackedWalls()?.isNotEmpty()==true }
+                inst.runOnMainSync { ready=RoomGardenScene.livePlants.get()>=2 && RoomIvySession.current?.trackedWalls()?.isNotEmpty()==true }
                 ready
             }
             // Wait for the initial batch of real plane callbacks before counting.

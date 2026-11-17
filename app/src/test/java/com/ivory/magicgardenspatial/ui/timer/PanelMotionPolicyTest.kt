@@ -5,8 +5,8 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class PanelMotionPolicyTest {
-    @Test fun collapsedIdleIsHiddenAndSessionsStayCompact() {
-        assertEquals(PanelSurface.Hidden,PanelMotionPolicy.desired(false,TimerPhase.Idle))
+    @Test fun collapsedIdleAndSessionsStayCompact() {
+        assertEquals(PanelSurface.Compact,PanelMotionPolicy.desired(false,TimerPhase.Idle))
         assertEquals(PanelSurface.Hidden,PanelMotionPolicy.desired(false,null))
         for(phase in listOf(TimerPhase.Running,TimerPhase.Paused,TimerPhase.Completed))
             assertEquals(PanelSurface.Compact,PanelMotionPolicy.desired(false,phase))

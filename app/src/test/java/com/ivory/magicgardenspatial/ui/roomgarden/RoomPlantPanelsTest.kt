@@ -21,14 +21,14 @@ class RoomPlantPanelsTest {
             }
         }
     }
-    @Test fun openingOtherPlantHidesEditorWithoutChangingData() {
+    @Test fun openingOtherPlantKeepsExistingEditorWithoutChangingData() {
         val gate=TomatoTapGate()
         gate.begin()
         val timer=RoomPlantPanels(todoExpanded=true).tap(SpatialObjectType.TOMATO_CLOCK,gate)
-        assertTrue(timer.timerExpanded); assertFalse(timer.todoExpanded)
+        assertTrue(timer.timerExpanded); assertTrue(timer.todoExpanded)
         gate.begin()
         val tree=timer.tap(SpatialObjectType.TODO_TREE,gate)
-        assertTrue(tree.todoExpanded); assertFalse(tree.timerExpanded)
+        assertFalse(tree.todoExpanded); assertTrue(tree.timerExpanded)
     }
     @Test fun canvasIdsAreModeAndSizeSpecific() {
         val shared=listOf("tomato-timer-760x520","tomato-timer-360x112","todo-tree-tasks-760x640","todo-tree-tasks-360x112")

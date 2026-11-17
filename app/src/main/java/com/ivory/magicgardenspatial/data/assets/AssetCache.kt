@@ -13,7 +13,7 @@ class AssetCache(private val directory: File) {
     @Synchronized fun prepare(asset: SpatialAssetDefinition, open: () -> InputStream): File {
         require(asset.id.matches(Regex("[a-z0-9_]+")))
         require(asset.sha256.matches(Regex("[a-f0-9]{64}")))
-        check(directory.isDirectory || directory.mkdirs()) { "Cannot create model cache" }
+        check(directory.isDirectory || directory.mkdirs() || directory.isDirectory) { "Cannot create model cache" }
         val target = File(directory, "${asset.id}-${asset.sha256.take(12)}.glb")
         fun matches(file: File) = file.isFile && file.length() == asset.byteSize && digest(file) == asset.sha256
         if (matches(target)) return target

@@ -55,7 +55,7 @@ class PlaneCoverageDiagnosticInstrumentedTest {
         Log.i("MagicGardenSurface","COVERAGE_PROBE_BEGIN sceneLabel=$label holdSeconds=$seconds")
         click("Enter Garden")
         try {
-            await("Two Stage plants") { app.getSelfSpaceState()==SpaceState.FULL_SPACE && RoomGardenScene.livePlants.get()==2 }
+            await("Three Stage plants") { app.getSelfSpaceState()==SpaceState.FULL_SPACE && RoomGardenScene.livePlants.get()==3 }
             click("Show detected planes")
             SystemClock.sleep(seconds*1000)
             // Select real runtime footprints and allow read-only native ray/preview diagnostics.
@@ -66,7 +66,7 @@ class PlaneCoverageDiagnosticInstrumentedTest {
             click("Place Tree")
             SystemClock.sleep(6500)
             click("Cancel placement")
-            assertEquals(2,RoomGardenScene.livePlants.get())
+            assertEquals(3,RoomGardenScene.livePlants.get())
             assertTrue(RoomPlaneSession.liveSubscriptions.get() in 0..1)
             click("Hide detected planes")
         } finally {

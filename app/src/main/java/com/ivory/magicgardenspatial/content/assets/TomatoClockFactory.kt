@@ -8,14 +8,11 @@ import com.pico.spatial.core.ecs.CollisionComponent
 import com.pico.spatial.core.ecs.Entity
 import com.pico.spatial.core.ecs.InteractableComponent
 import com.pico.spatial.core.ecs.ModelComponent
-import com.pico.spatial.core.ecs.ModelEntity
-import com.pico.spatial.core.ecs.resource.MeshResource
 import com.pico.spatial.core.ecs.resource.PhysicsMaterialResource
 import com.pico.spatial.core.ecs.resource.ShapeResource
-import com.pico.spatial.core.ecs.resource.UnlitMaterial
-import com.pico.spatial.core.math.Color4
 import com.pico.spatial.core.math.Vector3
 import kotlin.math.abs
+import kotlinx.coroutines.ensureActive
 
 internal class TomatoClockInstance(
     override val id: String,
@@ -30,28 +27,40 @@ internal class TomatoClockInstance(
 }
 
 internal class TomatoClockFactory(private val loader: AssetModelLoader) {
-    suspend fun create(data: TomatoClockData, placementOwner: Entity): TomatoClockInstance {
-        var definition = SpatialAssetCatalog.TripoClockPotatoRuntime
-        val model = try { loader.load(definition) }
+    suspend fun create(data: TomatoClockData, placementOwner: Entity,
+        beforeAttach:suspend (Entity)->Unit={},admit:()->Boolean={true}): TomatoClockInstance {
+        var definition = SpatialAssetCatalog.PomodoroPlant
+        val model = try { loader.instantiate(definition) }
         catch(e: kotlinx.coroutines.CancellationException) { throw e }
         catch(e: Exception) {
             Log.w(GARDEN_TAG,"RUNTIME_MODEL_FALLBACK",e)
-            definition = SpatialAssetCatalog.TomatoClockRuntime
-            loader.load(definition)
+            definition = SpatialAssetCatalog.TripoClockPotatoRuntime
+            try { loader.load(definition) }
+            catch(cancelled: kotlinx.coroutines.CancellationException) { throw cancelled }
+            catch(legacyFailure: Exception) {
+                Log.w(GARDEN_TAG,"LEGACY_RUNTIME_MODEL_FALLBACK",legacyFailure)
+                definition = SpatialAssetCatalog.TomatoClockRuntime
+                loader.load(definition)
+            }
         }
         val assemblyStart=StartupTrace.now()
         StartupTrace.mark("ENTITY_SETUP_BEGIN")
-        val root = Entity().apply { setName("TomatoClock_${data.id.replace('-', '_')}") }
+        val root = Entity().apply { setName("TomatoClock_${data.id.replace('-', '_')}");enabled=false }
         try {
             root.addChild(model)
+            beforeAttach(root)
+            kotlinx.coroutines.currentCoroutineContext().ensureActive()
+            if(!admit()) throw kotlinx.coroutines.CancellationException("Stale Pomodoro visual owner")
+            root.enabled=true
             placementOwner.addChild(root)
             // Measure only after attachment, in the unchanged public wrapper coordinate space.
             val native = model.getVisualBounds(root, true, true)
             check(!native.isEmpty() && abs(native.size.y - definition.sourceHeightMeters) < 0.05f) {
                 "GLB native bounds do not match source meters/Y-up contract: $native"
             }
-            val uniformScale = definition.displayHeightMeters / native.size.y
-            model.transform().scaleBy(uniformScale)
+            val visualScale = PlantVisualNormalization.scale(definition,PotVector(native.size.x,native.size.y,native.size.z))
+            val originalScale=model.transform().scaleVector
+            model.transform().setScaleVector(Vector3(originalScale.x*visualScale.x,originalScale.y*visualScale.y,originalScale.z*visualScale.z))
             val scaled = model.getVisualBounds(root, true, true)
             model.transform().setPosition(model.transform().position - scaled.center)
             val centered = model.getVisualBounds(root, true, true)
@@ -79,9 +88,8 @@ internal class TomatoClockFactory(private val loader: AssetModelLoader) {
             check(models.isNotEmpty() && models.all { it.materials.size > 0 }) { "GLB has missing render geometry/materials" }
             StartupTrace.mark("MATERIALS_INSPECTED","durationMs=${StartupTrace.now()-assemblyStart}")
             // A separate indicator preserves every imported PBR material and clock-hand transform.
-            val marker = ModelEntity(MeshResource.createSphere(0.008f), UnlitMaterial.create().apply {
-                setBaseColor(Color4(1f, 0.78f, 0.08f, 1f))
-            }).apply {
+            // Performance B1: independent clone of the unchanged process-level marker (no per-plant mesh creation).
+            val marker = CoreModelTemplates.grabMarker().apply {
                 setName("ClockGrabMarker")
                 transform().setPosition(Vector3(0f, centered.max.y + 0.014f, 0f))
                 enabled = false
@@ -89,7 +97,7 @@ internal class TomatoClockFactory(private val loader: AssetModelLoader) {
             root.addChild(marker)
             root.applyTransform(data.transform)
             Log.i(GARDEN_TAG, "TOMATO_ASSET_READY asset="+definition.id+" id=${data.id} entity=${root.id} rawBounds=$native normalizedBounds=$centered " +
-                "uniformScale=$uniformScale colliderMeters=$colliderSize models=${models.size} materialSlots=${models.sumOf { it.materials.size }} " +
+                "visualScale=$visualScale colliderMeters=$colliderSize models=${models.size} materialSlots=${models.sumOf { it.materials.size }} " +
                 "materialContract=verified-source")
             Log.i(GARDEN_TAG,"P0_INPUT_CLOCK localId="+root.id+" uuid="+root.getUUID()+
                 " enabled="+root.enabled+" collider="+(root.components[CollisionComponent::class.java]!=null)+

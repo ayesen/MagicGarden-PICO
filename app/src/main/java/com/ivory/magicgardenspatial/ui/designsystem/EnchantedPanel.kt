@@ -6,11 +6,13 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.unit.dp
+import com.pico.spatial.ui.design.LocalContentColor
 
 @Composable
 fun EnchantedPanel(modifier: Modifier = Modifier, accent: Color = GardenPalette.MagicGold,
@@ -21,7 +23,9 @@ fun EnchantedPanel(modifier: Modifier = Modifier, accent: Color = GardenPalette.
         .background(Brush.verticalGradient(listOf(GardenPalette.ForestInk.copy(alpha=0.995f),GardenPalette.ForestInk.copy(alpha=0.98f))))
         .border(1.5.dp,GardenPalette.MagicGold.copy(alpha=0.72f),shape)) {
         BotanicalCorners(Modifier.matchParentSize(),accent)
-        content()
+        // Text without an explicit colour used the theme default (dark) and was unreadable on the dark
+        // surface. The panel now owns the default content colour; explicit roles still win.
+        CompositionLocalProvider(LocalContentColor provides GardenText.Primary) { content() }
     }
 }
 
@@ -49,5 +53,19 @@ private fun BotanicalCorners(modifier: Modifier, accent: Color) {
             }
         }
         drawCircle(accent.copy(alpha=0.55f),2.dp.toPx(),Offset(size.width/2,7.dp.toPx()))
+    }
+}
+
+/**
+ * A short status line that must stay readable over passthrough or an empty volume: it carries its
+ * own dark surface instead of relying on whatever is behind it.
+ */
+@Composable
+fun GardenNotice(text: String, modifier: Modifier = Modifier, color: Color = GardenText.Primary) {
+    val shape=RoundedCornerShape(GardenSpace.ButtonRadius)
+    Box(modifier.clip(shape).background(GardenPalette.ForestInk.copy(alpha=0.98f))
+        .border(1.dp,GardenPalette.MagicGold.copy(alpha=0.55f),shape)
+        .padding(horizontal=GardenSpace.Medium,vertical=GardenSpace.Small)) {
+        com.pico.spatial.ui.design.Text(text,color=color,fontSize=GardenType.Body)
     }
 }

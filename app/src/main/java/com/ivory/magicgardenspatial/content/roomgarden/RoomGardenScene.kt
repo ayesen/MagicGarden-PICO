@@ -12,6 +12,7 @@ import com.pico.spatial.core.ecs.ViewCoordinateSpace
 import com.pico.spatial.core.math.Vector3
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ensureActive
 
 /** Future room-only features attach beneath this identity root and release subscriptions in close.
  * A feature instance belongs to exactly one Stage session. No sensing or generation is started in 4A.
@@ -22,7 +23,15 @@ internal interface RoomGardenFeature {
 }
 
 /** Full Space scene owner. Never reads or changes the bounded GardenScene or saved layouts. */
-internal class RoomGardenScene(private val features: List<RoomGardenFeature> = emptyList()):PlantInteractionScene {
+internal class RoomGardenScene(private val features: List<RoomGardenFeature> = emptyList(),
+    private var pomodoroAvailable:Boolean = true,private val modeOwner:SpaceEntityOwner?=null):PlantInteractionScene {
+    private var modeLease:com.ivory.magicgardenspatial.ui.roomgarden.SpacePresentation.Lease?=null
+    fun presented()=modeLease?.visible!=false
+    fun setPomodoroAvailable(available:Boolean) {
+        if(modeLease?.registered==false) return
+        pomodoroAvailable=available
+        PomodoroUnlockGate.apply(plant(SpatialObjectType.TOMATO_CLOCK)?.root,available,"Full")
+    }
     private var root: Entity?=null
     private var content:SpatialViewContent?=null
     private val plants=linkedMapOf<String,SpatialObjectInstance>()
@@ -33,12 +42,14 @@ internal class RoomGardenScene(private val features: List<RoomGardenFeature> = e
         check(root==null) { "Room scene already created" }
         val owner=Entity().apply { setName("RoomGardenSessionRoot") }
         root=owner; this.content=content
+        modeLease=modeOwner?.register(owner)
         liveRoots.incrementAndGet()
         try {
             content.addEntity(owner)
             registerPanel(controls)
-            controls.setName("RoomGardenReturnControls")
-            controls.transform().setPosition(Vector3(0f,1.85f,-1.65f))
+            controls.setName("RoomGardenMainMenu")
+            // Polish: default (unsaved) menu height from the comfort defaults; a saved pose still wins.
+            controls.transform().setPosition(Vector3(0f,UiComfortDefaults.fullMenuBottom(null),-1.65f))
                 .setScaleVector(Vector3(controlsScale,controlsScale,controlsScale))
             controls.enabled=true
             for(feature in features) { attachedFeatures.add(feature); feature.attach(owner) }
@@ -46,32 +57,71 @@ internal class RoomGardenScene(private val features: List<RoomGardenFeature> = e
         } catch(e: Exception) { close(); throw e }
     }
 
+    /** World (tracking) position expressed in this Stage session root. Read-only. */
+    fun stageLocal(world:Vector3):Vector3?=root?.convertPositionFrom(world,null)
     suspend fun loadPlants(loader:AssetModelLoader,layout:RoomGardenLayout) {
         val owner=root ?: return
+        modeOwner?.observe()
+        val ticket=modeLease?.ticket()
+        if(modeOwner!=null && ticket==null) throw CancellationException("Full mode inactive")
         suspend fun load(id:String,factory:suspend ()->SpatialObjectInstance) {
             if(plants.containsKey(id)) return
             val started=android.os.SystemClock.elapsedRealtime()
             val instance=factory()
-            if(root!==owner) { instance.destroy(); throw CancellationException("Room scene disposed") }
+            modeOwner?.observe()
+            if(root!==owner || (modeOwner!=null && modeLease?.accepts(ticket)!=true)) { instance.destroy(); throw CancellationException("Stale Full import") }
             plants[id]=instance; livePlants.incrementAndGet()
+            SpaceEntityOwner.trace("IMPORT_ATTACH","space=Full type=${instance.type} entity=${instance.root.id} uuid=${instance.root.getUUID()} owner=${owner.id} lease=${ticket?.owner} generation=${ticket?.generation}")
             Log.i("MagicGardenRoom","ROOM_PLANT_READY type=${instance.type} id=$id durationMs=${android.os.SystemClock.elapsedRealtime()-started} count=${plants.size} pose=${instance.snapshotObject().transform}")
         }
-        load(layout.clock.id) { TomatoClockFactory(loader).create(layout.clock,owner) }
-        load(layout.tree.id) { TodoTreeFactory(loader).create(layout.tree,owner) }
+        fun admit():Boolean {modeOwner?.observe();return root===owner && (modeOwner==null || modeLease?.accepts(ticket)==true)}
+        load(layout.clock.id) { TomatoClockFactory(loader).create(layout.clock,owner,admit=::admit) }
+        setPomodoroAvailable(pomodoroAvailable)
+        load(layout.tree.id) { TodoTreeFactory(loader).create(layout.tree,owner,admit=::admit) }
     }
 
+    suspend fun loadMagicTree(loader:AssetModelLoader,pose:PotTransform) {
+        if(plants.containsKey(MagicTreeModel.FullId)) return
+        val owner=root ?: return
+        modeOwner?.observe();val ticket=modeLease?.ticket()
+        if(modeOwner!=null && ticket==null) throw CancellationException("Full mode inactive")
+        val instance=MagicTreeFactory(loader).create(MagicTreeModel.FullId,pose,MagicTreeModel.FullHeight,owner,
+            admit={modeOwner?.observe();root===owner && (modeOwner==null || modeLease?.accepts(ticket)==true)})
+        try {
+            kotlinx.coroutines.currentCoroutineContext().ensureActive()
+            modeOwner?.observe()
+            if(root!==owner || (modeOwner!=null && modeLease?.accepts(ticket)!=true)) throw CancellationException("Stale Full Magic Tree")
+            plants[instance.id]=instance;livePlants.incrementAndGet()
+            SpaceEntityOwner.trace("IMPORT_ATTACH","space=Full type=MAGIC_TREE entity=${instance.root.id} owner=${owner.id} generation=${ticket?.generation}")
+        } catch(e:Exception) {instance.destroy();throw e}
+    }
+    private var activeMagicPanel:Entity?=null
+    /** Rune VFX rig under the tree's ring anchor; closed before the scene root is destroyed. */
+    private var runeVfx:com.ivory.magicgardenspatial.content.MagicTreeRuneVfx?=null
+    fun magicTree()=plant(SpatialObjectType.MAGIC_TREE) as? MagicTreeInstance
+    fun ownsMagicTree(tree:MagicTreeInstance)=root!=null && plants[tree.id]===tree && modeLease?.registered!=false
+    fun runeVfxAttached(rig:com.ivory.magicgardenspatial.content.MagicTreeRuneVfx) {if(runeVfx!==rig) runeVfx?.close();runeVfx=rig}
+    fun bindMagicPanel(panel:Entity?,visible:Boolean,scale:Float,expanded:Boolean=true) {
+        panel ?: return
+        if(activeMagicPanel!==panel) activeMagicPanel?.enabled=false
+        activeMagicPanel=panel;registerPanel(panel)
+        val plant=plant(SpatialObjectType.MAGIC_TREE) as? MagicTreeInstance ?: run {panel.enabled=false;return}
+        plant.bindPanel(panel,scale,visible && presented(),expanded)
+    }
     fun registerPanel(panel:Entity?) {
+        if(modeLease?.registered==false) return
         panel ?: return
         if(panels.add(panel)) { root?.addChild(panel); panel.enabled=false }
     }
     fun bindPanel(type:SpatialObjectType,panel:Entity?,visible:Boolean,scale:Float) {
+        if(modeLease?.registered==false) return
         panel ?: return
         registerPanel(panel)
         val plant=plants.values.singleOrNull { it.type==type } ?: run { panel.enabled=false; return }
         if(panel.getParent()!=plant.root) plant.root.addChild(panel)
         panel.transform().setPosition(Vector3(0f,plant.visualBounds(plant.root).max.y+GardenProjection.PlantGapMeters,0f))
             .setScaleVector(Vector3(scale,scale,scale))
-        panel.enabled=visible
+        panel.enabled=visible && plant.root.enabled
     }
     private fun panelHit(hit:Entity?):Boolean {
         var node=hit
@@ -79,6 +129,7 @@ internal class RoomGardenScene(private val features: List<RoomGardenFeature> = e
         return false
     }
     override fun resolve(hit:Entity?):SpatialObjectInstance? {
+        if(!presented()) return null
         if(panelHit(hit)) return null
         var node=hit
         while(node!=null) {
@@ -119,14 +170,19 @@ internal class RoomGardenScene(private val features: List<RoomGardenFeature> = e
         return Vector3(delta.x.coerceIn(low.x,high.x),delta.y.coerceIn(low.y,high.y),delta.z.coerceIn(low.z,high.z))
     }
     // Panels are plant children and follow live movement without a bounded-window fit.
-    override fun refreshTimerPanel() = Unit
+    override fun refreshTimerPanel() {
+        (plant(SpatialObjectType.MAGIC_TREE) as? MagicTreeInstance)?.anchors?.get("UI_Anchor")?.getChildren()?.forEach {
+            it.transform().setPosition(it.transform().position)
+        }
+    }
 
     fun diagnoseRays() {
         val owner=root ?: return
         val physics=owner.scene ?: return
         for(plant in plants.values) {
             val b=plant.visualBounds(owner)
-            val hits=physics.rayCast(Vector3(b.center.x,b.center.y,0f),Vector3(0f,0f,-1f),5f,
+            val target=(plant as? MagicTreeInstance)?.anchors?.get("Hollow_Center")?.convertPositionTo(Vector3.ZERO,owner) ?: b.center
+            val hits=physics.rayCast(Vector3(target.x,target.y,0f),Vector3(0f,0f,-1f),5f,
                 com.pico.spatial.core.ecs.simulation.CollisionCastHitMode.ALL,
                 com.pico.spatial.core.ecs.simulation.CollisionGroup(),owner).results
             Log.i("MagicGardenRoom","ROOM_PLANT_RAY type=${plant.type} modelHit=${hits.any { resolve(it.entity)?.id==plant.id }} panelHits=${hits.count { panelHit(it.entity) }} bounds=$b")
@@ -135,14 +191,21 @@ internal class RoomGardenScene(private val features: List<RoomGardenFeature> = e
 
     fun close() {
         val owner=root ?: return
+        modeOwner?.release(owner,modeLease);modeLease=null
         root=null; content=null
         attachedFeatures.asReversed().forEach { feature ->
             try { feature.close() } catch(e: Exception) { Log.e("MagicGardenRoom","ROOM_FEATURE_CLOSE_FAILED",e) }
         }
         attachedFeatures.clear()
+        runeVfx?.close();runeVfx=null
         val rootId=owner.id
         val count=plants.size
-        plants.clear(); panels.clear()
+        panels.forEach {panel ->
+            var ancestor=panel.getParent()
+            while(ancestor!=null && ancestor!==owner) ancestor=ancestor.getParent()
+            if(ancestor!=null) panel.getParent()?.removeChild(panel)
+        }
+        plants.clear(); panels.clear();activeMagicPanel=null
         try { owner.destroy() }
         finally {
             livePlants.addAndGet(-count)

@@ -21,6 +21,20 @@ class GardenContrastTest {
             assertTrue("Active text contrast must be >=4.5",contrast(text,bright)>=4.5)
         }
     }
+    @Test fun everySemanticTextRoleIsReadableOnThePanelSurface() {
+        // Polish: UI text uses GardenText roles. Panel roles must be light on the dark surface.
+        for(role in listOf(GardenText.Primary,GardenText.Supporting,GardenText.Title,GardenText.Alert)) {
+            assertTrue("panel role contrast must be >=4.5",contrast(role,GardenPalette.ForestInk)>=4.5)
+            assertTrue("panel roles are light, never dark ink",luminance(role)>0.3)
+        }
+        // The panel default content colour is the primary role (>= 7:1, AAA for body text).
+        assertTrue(contrast(GardenText.Primary,GardenPalette.ForestInk)>=7.0)
+        // Dark ink is reserved for filled controls.
+        assertTrue(contrast(GardenText.OnControl,GardenPalette.MagicGold)>=4.5)
+        assertTrue(contrast(GardenText.OnControl,GardenPalette.SageGreen)>=4.5)
+        assertTrue(contrast(GardenPalette.DisabledContent,GardenPalette.DisabledContainer)>=4.5)
+        assertTrue(GardenType.Minimum.value>=20f)
+    }
     @Test fun activeControllerButtonLabelsHaveStrongContrast() {
         assertTrue(contrast(GardenPalette.ForestInk,GardenPalette.MagicGold)>=4.5)
         assertTrue(contrast(GardenPalette.ForestInk,GardenPalette.SageGreen)>=4.5)

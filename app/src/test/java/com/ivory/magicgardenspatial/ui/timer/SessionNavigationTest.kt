@@ -24,7 +24,7 @@ class SessionNavigationTest {
     }
     @Test fun compactExpansionIsAvailableOnlyForSettledVisibleCompactStates() {
         for(phase in TimerPhase.values()) {
-            assertEquals(phase!=TimerPhase.Idle,SessionNavigation.canExpandCompact(false,phase,true))
+            assertTrue(SessionNavigation.canExpandCompact(false,phase,true))
             assertFalse(SessionNavigation.canExpandCompact(true,phase,true))
             assertFalse(SessionNavigation.canExpandCompact(false,phase,false))
         }

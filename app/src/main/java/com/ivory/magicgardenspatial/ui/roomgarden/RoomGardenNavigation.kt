@@ -22,16 +22,22 @@ enum class RoomGardenOpenResult { Allowed, NotAllowed }
 
 /** Process-owned transition guard, independent of layouts, timers, tasks and SDK objects. */
 class RoomGardenNavigation {
+    val presentation=SpacePresentation()
     private val mutex=Mutex()
     private val mutable=MutableStateFlow(RoomGardenNavigationState())
     val state=mutable.asStateFlow()
     private val serial=AtomicLong()
-    private var session=0L
+    private val mutableStageSession=MutableStateFlow(0L)
+    val stageSession=mutableStageSession.asStateFlow()
+    private var session:Long
+        get()=mutableStageSession.value
+        set(value) {mutableStageSession.value=value}
 
     suspend fun enter(open: suspend ()->RoomGardenOpenResult) {
         if(!mutex.tryLock()) return
         try {
             if(mutable.value.phase!=RoomGardenPhase.Workspace) return
+            presentation.request(null)
             mutable.value=RoomGardenNavigationState(RoomGardenPhase.Opening)
             withContext(NonCancellable) {
                 try {
@@ -42,6 +48,7 @@ class RoomGardenNavigation {
                 } catch(e: Exception) {
                     mutable.value=RoomGardenNavigationState(error="Garden could not open. Please try again.")
                 }
+                presentation.request(if(mutable.value.phase==RoomGardenPhase.Garden) VisualSpace.Full else VisualSpace.Shared)
             }
         } finally { mutex.unlock() }
     }
@@ -50,16 +57,18 @@ class RoomGardenNavigation {
         if(!mutex.tryLock()) return
         try {
             if(mutable.value.phase!=RoomGardenPhase.Garden) return
+            presentation.request(null)
             mutable.value=RoomGardenNavigationState(RoomGardenPhase.Closing)
             withContext(NonCancellable) {
                 try {
                     close()
                     // The SDK can return before Stage composition destruction. Keep entry
                     // disabled until that session releases its entities.
-                    if(session==0L) mutable.value=RoomGardenNavigationState()
+                    if(session==0L) {mutable.value=RoomGardenNavigationState();presentation.request(VisualSpace.Shared)}
                 } catch(e: Exception) {
                     if(mutable.value.phase!=RoomGardenPhase.Workspace)
                         mutable.value=RoomGardenNavigationState(RoomGardenPhase.Garden,"Could not return to Workspace. Please try again.")
+                    presentation.request(if(mutable.value.phase==RoomGardenPhase.Workspace) VisualSpace.Shared else VisualSpace.Full)
                 }
             }
         } finally { mutex.unlock() }
@@ -68,11 +77,23 @@ class RoomGardenNavigation {
     fun sceneAttached(): Long {
         session=serial.incrementAndGet()
         mutable.value=RoomGardenNavigationState(RoomGardenPhase.Garden)
+        presentation.request(VisualSpace.Full)
         return session
     }
     fun sceneDisposed(token: Long) {
         if(token!=session) return
         session=0
-        if(mutable.value.phase!=RoomGardenPhase.Opening) mutable.value=RoomGardenNavigationState()
+        if(mutable.value.phase!=RoomGardenPhase.Opening) {mutable.value=RoomGardenNavigationState();presentation.request(VisualSpace.Shared)}
+    }
+
+    /** A system-closed Stage need not dispose its retained composition immediately. */
+    fun workspaceConfirmed() {
+        // Never reconcile over an accepted SDK open/close that is still in flight.
+        if(mutex.isLocked) return
+        if(mutable.value.phase==RoomGardenPhase.Workspace) return
+        // Invalidate the retained Stage token before it can dispose a newer session.
+        session=0L
+        mutable.value=RoomGardenNavigationState()
+        presentation.request(VisualSpace.Shared)
     }
 }
