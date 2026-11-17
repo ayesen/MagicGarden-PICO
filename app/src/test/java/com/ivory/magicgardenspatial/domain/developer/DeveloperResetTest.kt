@@ -34,6 +34,13 @@ class DeveloperResetTest {
         files=DeveloperProfileFiles(dir,space),activateTimers=false)
     private suspend fun act(owner:DeveloperProfiles,action:DeveloperAction)=owner.perform(action,owner.services.value.epoch)
     private fun bytes(dir:File)=dir.listFiles()!!.filter {it.isFile}.associate {it.name to it.readBytes().toList()}
+    /** 5B: building services classifies the guide once and adds only that file; every existing file is untouched. */
+    private fun unchangedExceptGuide(original:Map<String,List<Byte>>,dir:File) {
+        val now=bytes(dir)
+        assertEquals(original,now.filterKeys {it in original})
+        assertEquals(setOf(FileOnboardingRepository.NAME),now.keys-original.keys)
+        assertEquals(com.ivory.magicgardenspatial.domain.onboarding.OnboardingFlags.Legacy,FileOnboardingRepository(File(dir,FileOnboardingRepository.NAME)).load())
+    }
 
     @Test fun resetTasksKeepsGrantsAndBlocksRemovedTaskCallbacks()=runBlocking {
         val root=root();val original=bytes(root);val o=owner(root)
@@ -75,7 +82,7 @@ class DeveloperResetTest {
     @Test fun protectedProfileCannotBeResetAndReleaseIgnoresTestPointer()=runBlocking {
         val dir=root();val original=bytes(dir);val o=owner(dir)
         try {act(o,DeveloperAction.All);fail("Player reset accepted")} catch(_:IllegalStateException) {}
-        assertEquals(original,bytes(dir));act(o,DeveloperAction.CreateTest)
+        unchangedExceptGuide(original,dir);act(o,DeveloperAction.CreateTest)
         val release=owner(dir,debug=false);assertFalse(release.services.value.isTest)
         try {act(release,DeveloperAction.Tasks);fail("Release reset accepted")} catch(_:IllegalStateException) {}
     }
@@ -93,7 +100,7 @@ class DeveloperResetTest {
         val dir=root();val before=bytes(dir);val o=owner(dir,{0})
         assertFalse(o.storageReady())
         try {act(o,DeveloperAction.CreateTest);fail("Low-space operation accepted")} catch(_:IllegalStateException) {}
-        assertEquals(before,bytes(dir));assertFalse(o.files.backups.exists());assertFalse(o.services.value.isTest)
+        unchangedExceptGuide(before,dir);assertFalse(o.files.backups.exists());assertFalse(o.services.value.isTest)
     }
     @Test fun interruptedGenerationsChooseOldOrNewWholeState() {
         for(point in listOf("backup-verified","generation-verified","before-pointer","after-pointer")) runBlocking {

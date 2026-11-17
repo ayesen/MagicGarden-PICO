@@ -1,7 +1,8 @@
 # Magic Garden - V4 source snapshot
 
 **This repository is a source-only snapshot for review.** It matches the V4
-submission build, development commit `25e61fd` (November 16, 2026). It is not
+submission build, development commit `751bde3` (November 17, 2026), which
+replaces the earlier `25e61fd` snapshot. It is not
 the development repository: it has no development history, internal notes or
 build outputs. Confidential - PICO NDA; no open-source license is granted.
 
@@ -16,9 +17,21 @@ Space room garden, with the same tasks, timer and progress in both.
 
 ## Main features in V4
 
-- **Three plants.** To-Do Tree (task list), Pomodoro Plant (25-minute focus
-  timer, unlocked by the first seed) and Magic Tree (progress and rewards).
-  Each plant can be moved and has its own panel.
+- **Three plants.** Magic Tree (progress and rewards), To-Do Tree (task
+  list) and Pomodoro Plant (25-minute focus timer). Each plant can be moved
+  and has its own panel.
+- **Guided first launch (new in `751bde3`).** A new player starts with only
+  the Magic Tree, which is ready with a first gift: the To-Do Tree. A short
+  guide in the Magic Tree panel leads through adding and finishing a task,
+  claiming the Pomodoro Plant and, after Magic Ivy, entering the garden to
+  draw. The guide can be skipped and never claims or creates anything
+  itself. Existing players keep their plants and do not see it.
+- **Reward popups (new).** Each claim shows "You received ..." with an icon,
+  the item name and one line. The new plant appears after Confirm; closing
+  the app before Confirm loses nothing.
+- **To-Do list (new).** Example task suggestions for an empty list. Finished
+  tasks fade out and leave the list (they stay in the saved data, so a task
+  cannot be rewarded twice). The header counts open tasks.
 - **Magic Tree rune ring.** A ring of runes on the trunk fills as work is
   finished. When it is full it glows, and a seed floats in the hollow.
   Claim Seed plays a short seed animation and grants the reward.
@@ -33,14 +46,16 @@ Space room garden, with the same tasks, timer and progress in both.
   shows a one-line reason when planting cannot work.
 - **Faster loading.** Plant models are loaded once per process and reused
   across both spaces.
-- **Readability and comfort.** Light text roles on the dark panels, and lower
-  default heights for the menus.
+- **Readability and comfort.** Text colour is defined together with its
+  background (light on the dark panels, dark on yellow and green controls
+  and on the yellow task input), and the menus have lower default heights.
 - **Name and icon.** The app is called "Magic Garden" and has its own layered
   launcher icon.
 
 Known limits: everything was developed and checked in the PICO Emulator
 6.1.0. Ivy drawing and performance are not yet verified on a physical
-headset. This is a debug build with a developer (DEV) panel.
+headset. The first-launch guide and popup text and icons are first drafts.
+This is a debug build with a developer (DEV) panel.
 
 ## Build
 
@@ -78,7 +93,7 @@ wall, and must first be unlocked at the Magic Tree.
 
 Contains: application source, JVM and instrumented test source, build
 configuration, the Gradle wrapper and the project's own models, textures and
-icon artwork, all taken from development commit `25e61fd`.
+icon artwork, all taken from development commit `751bde3`.
 
 Left out, the same categories as the first snapshot in this repository:
 
@@ -92,5 +107,5 @@ Left out, the same categories as the first snapshot in this repository:
 
 Because of these omissions, an APK built from this snapshot will not be
 byte-identical to the submitted APK. The submitted APK was built from the
-full development tree at `25e61fd`. This snapshot was not built separately
+full development tree at `751bde3`. This snapshot was not built separately
 before publishing.

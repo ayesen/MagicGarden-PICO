@@ -86,7 +86,16 @@ internal fun GardenContent(state: GardenUiState,onEvent: (GardenEvent)->Unit,pla
     val devPanelScale=.52f/LocalPhysicalLengthConverter.current.dpToLength(760.dp,LengthUnit.Meters)
     val progression=services.rewards
     val progressionState by progression.state.collectAsState()
-    val pomodoroUnlocked by rememberUpdatedState(PlantAccess.pomodoro(progressionState))
+    // 5B revision: stage-0 gift and reveal-after-Confirm (display only; the ledger is not changed).
+    val delivery=services.delivery
+    val deliveryState by delivery.state.collectAsState()
+    val giftPending by remember(delivery) {delivery.giftPending}.collectAsState(delivery.giftPendingNow())
+    val pomodoroUnlocked by rememberUpdatedState(PlantAccess.pomodoro(progressionState) &&
+        com.ivory.magicgardenspatial.domain.progression.PlantTypes.PomodoroPlant !in deliveryState.withheld)
+    val todoAvailable by rememberUpdatedState(!giftPending && com.ivory.magicgardenspatial.domain.progression.PlantTypes.ToDoTree !in deliveryState.withheld)
+    val dueReward=com.ivory.magicgardenspatial.ui.reward.rememberDueReward(delivery)
+    val rewardPopup=remember {RewardPopupScene(false,modeOwner)}
+    val popupDp=LocalPhysicalLengthConverter.current.dpToLength(1.dp,LengthUnit.Meters)
     val roomState by roomNavigation.state.collectAsState()
     val sharedSpace=visibility.shared
     val menu by rememberUpdatedState(com.ivory.magicgardenspatial.ui.hud.MainMenuPresentation.from(roomState).copy(
@@ -131,6 +140,11 @@ internal fun GardenContent(state: GardenUiState,onEvent: (GardenEvent)->Unit,pla
     var timerExpanded by rememberSaveable { mutableStateOf(false) }
     val tapGate = remember { TomatoTapGate() }
     LaunchedEffect(services.epoch) {todoExpanded=false;timerExpanded=false;magicExpanded=false;tapGate.cancel()}
+    LaunchedEffect(todoAvailable) {if(!todoAvailable) todoExpanded=false}
+    // 5B guide: presentation only. A new step opens the Magic Tree panel once; a later collapse is respected.
+    val guide=com.ivory.magicgardenspatial.ui.onboarding.rememberGardenGuide(services,com.ivory.magicgardenspatial.ui.onboarding.GuideSpace.Shared,
+        visibility.shared,todoExpanded,timerExpanded,application.developerProfiles.debugBuild && services.isTest)
+    LaunchedEffect(services.epoch,guide.openKey) {if(guide.openKey!=null) magicExpanded=true}
     val desiredSurface=PanelMotionPolicy.desired(timerExpanded,timerSnapshot?.phase)
     val panelMotion=rememberPanelMotion(desiredSurface)
     val projection = GardenProjection.profile(panelMotion.surface==PanelSurface.Expanded)
@@ -143,7 +157,7 @@ internal fun GardenContent(state: GardenUiState,onEvent: (GardenEvent)->Unit,pla
     LaunchedEffect(menu.sharedHost,roomState.phase,scene) {
         Log.i(GARDEN_TAG,"UI_PRESENTATION phase=${roomState.phase} sdk=${context.getSelfSpaceState()} shared=${menu.sharedHost} scene=${System.identityHashCode(scene)}")
     }
-    SideEffect {scene.setPomodoroAvailable(pomodoroUnlocked)}
+    SideEffect {scene.setPomodoroAvailable(pomodoroUnlocked);scene.setTodoAvailable(todoAvailable)}
     val drag=remember(scene) { PotDragHandler(scene,
         select={ currentEvent(GardenEvent.Select(it)) },
         changed={ value -> if(value.type==SpatialObjectType.MAGIC_TREE) magicStore.enqueue(value.transform) else currentEvent(when(value.type) {
@@ -245,13 +259,13 @@ internal fun GardenContent(state: GardenUiState,onEvent: (GardenEvent)->Unit,pla
             scene.diagnoseClockBoundary()
         }
     }
-    LaunchedEffect(ready,todoExpanded,state.todoTree?.transform,menu.sharedHost,pomodoroUnlocked) {
+    LaunchedEffect(ready,todoExpanded,state.todoTree?.transform,menu.sharedHost,pomodoroUnlocked,todoAvailable) {
         if(ready && menu.sharedHost) {
             // Native physics registration is asynchronous after model/attachment creation.
             repeat(3) { withFrameNanos { } }
             kotlinx.coroutines.delay(300L)
             // The retained window's ancestors become effective after the SDK restores it.
-            scene.setPomodoroAvailable(pomodoroUnlocked)
+            scene.setPomodoroAvailable(pomodoroUnlocked);scene.setTodoAvailable(todoAvailable)
             if(currentState.clockNeedsPlacement && pomodoroUnlocked) scene.placeClockIfNeeded(
                 onPlaced={id,transform -> currentEvent(GardenEvent.MoveTomatoClock(id,transform))},
                 onUnavailable={currentEvent(GardenEvent.AssetLoadFailed("No room for tomato clock. Move a pot and restart."))})
@@ -353,7 +367,7 @@ internal fun GardenContent(state: GardenUiState,onEvent: (GardenEvent)->Unit,pla
                             Box(Modifier.fillMaxSize().semantics {contentDescription="Shared Space Magic Tree UI"}) {
                                 com.ivory.magicgardenspatial.ui.magictree.MagicTreePanelBinding(progression,host.expanded,
                                     menu.sharedHost && magicLoaded && host.expanded==magicExpanded,
-                                    onExpand={magicExpanded=true},onCollapse={magicExpanded=false})
+                                    onExpand={magicExpanded=true},onCollapse={magicExpanded=false},guide=guide)
                             }
                         }
                     }
@@ -363,9 +377,18 @@ internal fun GardenContent(state: GardenUiState,onEvent: (GardenEvent)->Unit,pla
                     AttachmentPanel(attachmentSession.id(host.attachmentId),size=size,alignment=AttachmentPanelComponent.Alignment.BOTTOM_CENTER) {
                         PicoTheme {
                             TodoPanelBinding(todoController,expanded=host==TodoProjection.Expanded,
-                                activeHost=menu.sharedHost && ready && (host==TodoProjection.Expanded)==todoExpanded,
-                                onCollapse={todoExpanded=false},onExpand={todoExpanded=true})
+                                activeHost=menu.sharedHost && ready && todoAvailable && (host==TodoProjection.Expanded)==todoExpanded,
+                                onCollapse={todoExpanded=false},onExpand={todoExpanded=true},
+                                hint=guide.todoHint,charmHint=guide.todoCharm)
                         }
+                    }
+                }
+                AttachmentPanel(attachmentSession.id(RewardPopupScene.ID),size=with(panelDensity) {IntSize(RewardPopupScene.WIDTH_DP.dp.roundToPx(),RewardPopupScene.HEIGHT_DP.dp.roundToPx())},
+                    alignment=AttachmentPanelComponent.Alignment.CENTER) {
+                    PicoTheme {
+                        val notice=dueReward
+                        if(menu.sharedHost && notice!=null) com.ivory.magicgardenspatial.ui.reward.RewardPopupPanel(notice,{delivery.confirm(notice.id)})
+                        else Box(Modifier.fillMaxSize())
                     }
                 }
                 // Creation-time canvas sizes must not depend on the current expanded state.
@@ -400,6 +423,8 @@ internal fun GardenContent(state: GardenUiState,onEvent: (GardenEvent)->Unit,pla
                 developerHost?.create(content,attachments.entity(attachmentSession.id(DeveloperPanelScene.Access)),attachments.entity(attachmentSession.id(DeveloperPanelScene.Panel)))
                 if(developerHost!=null) {scene.registerPanel(attachments.entity(attachmentSession.id(DeveloperPanelScene.Access)));scene.registerPanel(attachments.entity(attachmentSession.id(DeveloperPanelScene.Panel)))}
                 hud.create(content,attachments.entity(attachmentSession.id(MainHudScene.ATTACHMENT)),hudScale)
+                scene.registerPanel(attachments.entity(attachmentSession.id(RewardPopupScene.ID)))
+                rewardPopup.create(content,attachments.entity(attachmentSession.id(RewardPopupScene.ID)))
                 treeUi.create(content,attachments.entity(attachmentSession.id(TemporaryTreePanelScene.ID)))
                 treeUi.bindToPlant()
                 attachments.entity(attachmentSession.id(TemporaryTreePanelScene.ID))?.enabled=false
@@ -409,7 +434,7 @@ internal fun GardenContent(state: GardenUiState,onEvent: (GardenEvent)->Unit,pla
                 currentState.tomatoClock?.let(scene::showLoadingMarker)
                 scene.measureRegion(content)
                 scene.attachTimerPanel(attachments.entity(attachmentSession.id(projection.attachmentId)), pomodoroUnlocked && menu.sharedHost && panelMotion.surface!=PanelSurface.Hidden, panelScale, projection)
-                scene.attachTodoPanel(attachments.entity(attachmentSession.id(todoProjection.attachmentId)),menu.sharedHost && ready,todoScale,todoProjection)
+                scene.attachTodoPanel(attachments.entity(attachmentSession.id(todoProjection.attachmentId)),menu.sharedHost && ready && todoAvailable,todoScale,todoProjection)
                 sceneReady=true
                 StartupTrace.mark("SCENE_INITIAL_COMPLETE")
             },
@@ -417,12 +442,13 @@ internal fun GardenContent(state: GardenUiState,onEvent: (GardenEvent)->Unit,pla
                 @Suppress("UNUSED_VARIABLE") val restoredRevision=presentationRevision
                 developerHost?.sync(devAccessScale,devPanelScale,menu.sharedHost,developerState.open,
                     attachments.entity(attachmentSession.id(DeveloperPanelScene.Access)),attachments.entity(attachmentSession.id(DeveloperPanelScene.Panel)))
-                scene.setPomodoroAvailable(pomodoroUnlocked)
+                scene.setPomodoroAvailable(pomodoroUnlocked);scene.setTodoAvailable(todoAvailable)
+                rewardPopup.sync(popupDp,menu.sharedHost && dueReward!=null,attachments.entity(attachmentSession.id(RewardPopupScene.ID)))
                 scene.reconcile(state.pots,drag.activeId,state.tomatoClock,state.todoTree)
                 scene.measureRegion(content)
                 scene.attachTimerPanel(attachments.entity(attachmentSession.id(projection.attachmentId)), pomodoroUnlocked && menu.sharedHost && panelMotion.surface!=PanelSurface.Hidden, panelScale, projection)
-                scene.attachTodoPanel(attachments.entity(attachmentSession.id(todoProjection.attachmentId)),menu.sharedHost && ready,todoScale,todoProjection)
-                if (state.treeNeedsPlacement && ready) scene.placeTreeIfNeeded(
+                scene.attachTodoPanel(attachments.entity(attachmentSession.id(todoProjection.attachmentId)),menu.sharedHost && ready && todoAvailable,todoScale,todoProjection)
+                if (state.treeNeedsPlacement && ready && todoAvailable) scene.placeTreeIfNeeded(
                     onPlaced={ id,transform -> currentEvent(GardenEvent.MoveTodoTree(id,transform)) },
                     onUnavailable={ currentEvent(GardenEvent.AssetLoadFailed("No room for To-Do Tree. Move a pot to make space.")) },
                 )
@@ -464,7 +490,7 @@ internal fun GardenContent(state: GardenUiState,onEvent: (GardenEvent)->Unit,pla
             previewAllowed,services.epoch,admit={scene.ownsMagicTree(tree)},onAttached=scene::runeVfxAttached)
     }
     DisposableEffect(scene) {
-        onDispose { developerHost?.destroy();treeUi.destroy(); hud.destroy(); drag.release("SCENE_DISPOSED"); scene.destroy() }
+        onDispose { developerHost?.destroy();rewardPopup.destroy();treeUi.destroy(); hud.destroy(); drag.release("SCENE_DISPOSED"); scene.destroy() }
     }
     DisposableEffect(view,scene) {
         val lifecycle=view.findViewTreeLifecycleOwner()?.lifecycle

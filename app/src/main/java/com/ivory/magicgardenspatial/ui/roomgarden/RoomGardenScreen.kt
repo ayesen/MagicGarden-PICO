@@ -58,7 +58,17 @@ internal fun RoomGardenScreen(placements:com.ivory.magicgardenspatial.platform.P
     val developerHost=remember {if(application.developerProfiles.debugBuild) DeveloperPanelScene(true,modeOwner) else null}
     val attachmentSession=remember {com.ivory.magicgardenspatial.ui.roomgarden.UiAttachmentSession(com.ivory.magicgardenspatial.ui.roomgarden.VisualSpace.Full)}
     val progressionState by services.rewards.state.collectAsState()
-    val pomodoroUnlocked by rememberUpdatedState(com.ivory.magicgardenspatial.ui.garden.PlantAccess.pomodoro(progressionState))
+    // 5B revision: stage-0 gift and reveal-after-Confirm (display only; the ledger is not changed).
+    val delivery=services.delivery
+    val deliveryState by delivery.state.collectAsState()
+    val giftPending by remember(delivery) {delivery.giftPending}.collectAsState(delivery.giftPendingNow())
+    val pomodoroUnlocked by rememberUpdatedState(com.ivory.magicgardenspatial.ui.garden.PlantAccess.pomodoro(progressionState) &&
+        com.ivory.magicgardenspatial.domain.progression.PlantTypes.PomodoroPlant !in deliveryState.withheld)
+    val todoAvailable by rememberUpdatedState(!giftPending && com.ivory.magicgardenspatial.domain.progression.PlantTypes.ToDoTree !in deliveryState.withheld)
+    val ivyRevealed=com.ivory.magicgardenspatial.domain.progression.PlantTypes.MagicIvy !in deliveryState.withheld
+    val dueReward=com.ivory.magicgardenspatial.ui.reward.rememberDueReward(delivery)
+    val rewardPopup=remember {com.ivory.magicgardenspatial.content.RewardPopupScene(true,modeOwner)}
+    var popupPosition by remember {mutableStateOf<com.pico.spatial.core.math.Vector3?>(null)}
     val developmentClaims=(context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)!=0
     val navigation=application.roomGarden
     val magicStore=placements.fullMagic
@@ -84,7 +94,7 @@ internal fun RoomGardenScreen(placements:com.ivory.magicgardenspatial.platform.P
         "RoomMenuTitleGrab",.48f,.52f/640*(200-24-32),.52f/640*56,application.roomMenuPlacement::enqueue)}
     val treeGrab=remember {com.ivory.magicgardenspatial.content.roomgarden.RoomPanelGrab(
         "RoomTreeTitleGrab",.40f,.14f-.036f,.038f,application.roomTreePlacement::enqueue)}
-    SideEffect {scene.setPomodoroAvailable(pomodoroUnlocked)}
+    SideEffect {scene.setPomodoroAvailable(pomodoroUnlocked);scene.setTodoAvailable(todoAvailable)}
     val snapRelease=remember { java.util.concurrent.atomic.AtomicBoolean(false) }
     val drag=remember(scene,layoutStore) { PotDragHandler(scene,select={},changed={ snapshot ->
         val snapped=if(snapRelease.get()) scene.footprint(snapshot.id)?.let { placement.snapReleased(snapshot,it) } else null
@@ -98,6 +108,11 @@ internal fun RoomGardenScreen(placements:com.ivory.magicgardenspatial.platform.P
     val todoController=remember(services.tasks) { TodoPanelController(services.tasks) }
     val timer by services.timer.state.collectAsState()
     LaunchedEffect(services.epoch) {panels=RoomPlantPanels();gate.cancel()}
+    LaunchedEffect(todoAvailable) {if(!todoAvailable) panels=panels.copy(todoExpanded=false)}
+    // 5B guide: presentation only. A new step opens the Magic Tree panel once; a later collapse is respected.
+    val guide=com.ivory.magicgardenspatial.ui.onboarding.rememberGardenGuide(services,com.ivory.magicgardenspatial.ui.onboarding.GuideSpace.Full,
+        visibility.full,panels.todoExpanded,panels.timerExpanded,application.developerProfiles.debugBuild && services.isTest)
+    LaunchedEffect(services.epoch,guide.openKey) {if(guide.openKey!=null) panels=panels.copy(magicExpanded=true)}
     val motion=rememberPanelMotion(PanelMotionPolicy.desired(panels.timerExpanded,timer?.phase))
     var sceneReady by remember { mutableStateOf(false) }
     // Polish: one bounded head-height sample per Stage session, for default (unsaved) UI heights only.
@@ -113,6 +128,19 @@ internal fun RoomGardenScreen(placements:com.ivory.magicgardenspatial.platform.P
             "menuBottom=${com.ivory.magicgardenspatial.domain.model.UiComfortDefaults.fullMenuBottom(local)} " +
             "toolbarBottom=${com.ivory.magicgardenspatial.domain.model.UiComfortDefaults.fullToolbarBottom(local)}")
         if(valid) comfortEye=local
+    }
+    // Reward popup (Full): about 1 m in front of the player at eye height, from one bounded head sample taken
+    // while the seed celebration plays. Fallback: straight ahead of the entry pose at the comfort eye height.
+    // Chosen once per popup; the popup never follows the head.
+    val waitingReward=deliveryState.notices.firstOrNull()?.id
+    LaunchedEffect(waitingReward,sceneReady,visibility.full) {
+        popupPosition=null
+        if(waitingReward==null || !sceneReady || !visibility.full) return@LaunchedEffect
+        val defaults=com.ivory.magicgardenspatial.domain.model.UiComfortDefaults
+        val head=com.ivory.magicgardenspatial.content.roomgarden.FullEyeHeight.sample()?.let(scene::stageLocal)?.takeIf {defaults.measured(it.y) && it.x.isFinite() && it.z.isFinite()}
+        popupPosition=if(head!=null) com.pico.spatial.core.math.Vector3(head.x,head.y-com.ivory.magicgardenspatial.content.RewardPopupScene.FullBelowEye,head.z-com.ivory.magicgardenspatial.content.RewardPopupScene.FullDistance)
+            else com.pico.spatial.core.math.Vector3(0f,defaults.eyeHeight(comfortEye)-com.ivory.magicgardenspatial.content.RewardPopupScene.FullBelowEye,-com.ivory.magicgardenspatial.content.RewardPopupScene.FullDistance)
+        android.util.Log.i("MagicGardenRoom","REWARD_POPUP_POSE source=${if(head!=null) "measured" else "fallback"} position=$popupPosition")
     }
     var loaded by remember { mutableStateOf(false) }
     var loadError by remember { mutableStateOf<String?>(null) }
@@ -212,7 +240,7 @@ internal fun RoomGardenScreen(placements:com.ivory.magicgardenspatial.platform.P
     }
     DisposableEffect(scene,navigation) {
         onDispose {
-            developerHost?.destroy();menuGrab.close();treeGrab.close()
+            developerHost?.destroy();rewardPopup.destroy();menuGrab.close();treeGrab.close()
             gate.cancel(); drag.release("ROOM_SCENE_DISPOSED")
             scene.close()
         }
@@ -311,7 +339,7 @@ internal fun RoomGardenScreen(placements:com.ivory.magicgardenspatial.platform.P
                     Box(Modifier.fillMaxSize().semantics {contentDescription="Full Space Magic Tree UI"}) {
                         com.ivory.magicgardenspatial.ui.magictree.MagicTreePanelBinding(services.rewards,host.expanded,
                             menu.fullHost && magicLoaded && !ivyState.editing && host.expanded==panels.magicExpanded,
-                            onExpand={panels=panels.copy(magicExpanded=true)},onCollapse={panels=panels.copy(magicExpanded=false)})
+                            onExpand={panels=panels.copy(magicExpanded=true)},onCollapse={panels=panels.copy(magicExpanded=false)},guide=guide)
                     }
                 }
             }
@@ -324,7 +352,7 @@ internal fun RoomGardenScreen(placements:com.ivory.magicgardenspatial.platform.P
                     onEnter={gate.cancel(); drag.release("IVY_PLANTING_BEGIN"); placement.cancel(); ivy.enter()},
                     onExit={ivy.exit(); gate.cancel()},
                     onErase={gate.cancel(); drag.release("IVY_ERASE_BEGIN"); placement.cancel(); ivy.enterErase()},
-                    plantUnlocked=com.ivory.magicgardenspatial.domain.ivy.IvyCapacityPolicy.canPlant(progressionState,services.isTest))
+                    plantUnlocked=ivyRevealed && com.ivory.magicgardenspatial.domain.ivy.IvyCapacityPolicy.canPlant(progressionState,services.isTest))
             }
         }
         if(developerHost!=null) {
@@ -417,12 +445,21 @@ internal fun RoomGardenScreen(placements:com.ivory.magicgardenspatial.platform.P
                 PicoTheme {
                     Box(Modifier.fillMaxSize().semantics { contentDescription="Room To-Do Tree panel" }) {
                     TodoPanelBinding(todoController,host==TodoProjection.Expanded,
-                        activeHost=menu.fullHost && loaded && !ivyState.editing &&
+                        activeHost=menu.fullHost && loaded && todoAvailable && !ivyState.editing &&
                             (host==TodoProjection.Expanded)==panels.todoExpanded,
                         onCollapse={panels=panels.copy(todoExpanded=false)},
-                        onExpand={panels=panels.copy(todoExpanded=true)})
+                        onExpand={panels=panels.copy(todoExpanded=true)},hint=guide.todoHint,charmHint=guide.todoCharm)
                     }
                 }
+            }
+        }
+        AttachmentPanel(attachmentSession.id(com.ivory.magicgardenspatial.content.RewardPopupScene.ID),
+            size=with(density) { IntSize(com.ivory.magicgardenspatial.content.RewardPopupScene.WIDTH_DP.dp.roundToPx(),com.ivory.magicgardenspatial.content.RewardPopupScene.HEIGHT_DP.dp.roundToPx()) },
+            alignment=AttachmentPanelComponent.Alignment.CENTER) {
+            PicoTheme {
+                val notice=dueReward
+                if(menu.fullHost && notice!=null && popupPosition!=null) com.ivory.magicgardenspatial.ui.reward.RewardPopupPanel(notice,{delivery.confirm(notice.id)})
+                else Box(Modifier.fillMaxSize())
             }
         }
     },initial={content,attachments ->
@@ -457,8 +494,12 @@ internal fun RoomGardenScreen(placements:com.ivory.magicgardenspatial.platform.P
             listOf(TodoProjection.Expanded.attachmentId,TodoProjection.Compact.attachmentId)).forEach {
             scene.registerPanel(attachments.entity(attachmentSession.id(roomAttachmentId(it))))
         }
+        scene.registerPanel(attachments.entity(attachmentSession.id(com.ivory.magicgardenspatial.content.RewardPopupScene.ID)))
+        rewardPopup.create(content,attachments.entity(attachmentSession.id(com.ivory.magicgardenspatial.content.RewardPopupScene.ID)))
         sceneReady=true
     },update={_,attachments ->
+        rewardPopup.sync(converter.dpToLength(1.dp,LengthUnit.Meters),menu.fullHost && dueReward!=null && !ivyState.editing,
+            attachments.entity(attachmentSession.id(com.ivory.magicgardenspatial.content.RewardPopupScene.ID)),popupPosition)
         developerHost?.sync(.11f/converter.dpToLength(220.dp,LengthUnit.Meters),.60f/converter.dpToLength(760.dp,LengthUnit.Meters),menu.fullHost,developerState.open,
             attachments.entity(attachmentSession.id(DeveloperPanelScene.Access)),attachments.entity(attachmentSession.id(DeveloperPanelScene.Panel)))
         comfortEye?.let { eye ->
@@ -477,7 +518,7 @@ internal fun RoomGardenScreen(placements:com.ivory.magicgardenspatial.platform.P
         val magicProfile=com.ivory.magicgardenspatial.ui.magictree.MagicTreePanels.profile(panels.magicExpanded)
         scene.bindMagicPanel(attachments.entity(attachmentSession.id(magicProfile.id(true))),menu.fullHost && magicLoaded && !ivyState.editing,
             magicProfile.widthMeters/converter.dpToLength(magicProfile.widthDp.dp,LengthUnit.Meters),panels.magicExpanded)
-        scene.setPomodoroAvailable(pomodoroUnlocked)
+        scene.setPomodoroAvailable(pomodoroUnlocked);scene.setTodoAvailable(todoAvailable)
         planeSession.render(surfaceState)
         for(host in listOf(GardenProjection.Expanded,GardenProjection.Compact)) {
             val surface=if(host==GardenProjection.Expanded) PanelSurface.Expanded else PanelSurface.Compact
@@ -487,7 +528,7 @@ internal fun RoomGardenScreen(placements:com.ivory.magicgardenspatial.platform.P
         }
         for(host in listOf(TodoProjection.Expanded,TodoProjection.Compact)) {
             scene.bindPanel(SpatialObjectType.TODO_TREE,attachments.entity(attachmentSession.id(roomAttachmentId(host.attachmentId))),
-                loaded && !ivyState.editing &&
+                loaded && todoAvailable && !ivyState.editing &&
                     (host==TodoProjection.Expanded)==panels.todoExpanded,
                 host.widthMeters/converter.dpToLength(host.widthDp.dp,LengthUnit.Meters))
         }

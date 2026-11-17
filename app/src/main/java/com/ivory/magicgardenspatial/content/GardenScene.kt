@@ -27,7 +27,8 @@ internal class GardenScene(private var pomodoroAvailable:Boolean = true,private 
     private var treePlacementVisible=true
     private fun applyVisibility() {
         magic?.root?.enabled=presented && magicPlaced
-        tree?.root?.enabled=presented && treePlacementVisible
+        tree?.root?.enabled=presented && treePlacementVisible && todoAvailable
+        TodoTreeGateProbe.report("Shared",tree?.root)
         setPomodoroAvailable(pomodoroAvailable)
         if(!presented) panelRoots.forEach {it.enabled=false}
     }
@@ -96,6 +97,22 @@ internal class GardenScene(private var pomodoroAvailable:Boolean = true,private 
         SpatialObjectType.TODO_TREE -> tree?.root
         SpatialObjectType.TOMATO_CLOCK -> clock?.root
         else -> null
+    }
+    /**
+     * 5B revision: the To-Do Tree stays out of the scene until its gift is claimed and confirmed.
+     * Visibility only: the tree's identity, saved pose and data are untouched.
+     */
+    private var todoAvailable=true
+    fun setTodoAvailable(available:Boolean) {
+        if(modeLease?.registered==false) return
+        if(todoAvailable==available && tree?.root?.enabled==(presented && treePlacementVisible && available)) {TodoTreeGateProbe.report("Shared",tree?.root);return}
+        todoAvailable=available
+        tree?.root?.let {
+            it.enabled=presented && treePlacementVisible && available
+            Log.i(GARDEN_TAG,"TODO_TREE_GATE space=Shared available=$available enabled=${it.enabled}")
+        }
+        TodoTreeGateProbe.report("Shared",tree?.root)
+        if(!available) todoPanel?.enabled=false
     }
     private var clockPlacementVisible=true
     fun setPomodoroAvailable(available:Boolean) {
@@ -189,7 +206,8 @@ internal class GardenScene(private var pomodoroAvailable:Boolean = true,private 
         Log.i(GARDEN_TAG,"TODO_TREE_LOAD_COMPLETE id=${data.id} durationMs=${android.os.SystemClock.elapsedRealtime()-started}")
     }
     fun placeTreeIfNeeded(onPlaced: (String, PotTransform)->Unit, onUnavailable: ()->Unit) {
-        if(!presented) return
+        // A withheld tree has no usable presentation bounds; do not turn that into a failed placement.
+        if(!presented || !todoAvailable) return
         val instance=tree ?: return
         if(halfExtent==null || treePlacementAttempted) return
         treePlacementAttempted=true

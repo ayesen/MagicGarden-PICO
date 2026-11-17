@@ -13,6 +13,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.ivory.magicgardenspatial.domain.bottle.ProductivityRewards
 import com.ivory.magicgardenspatial.ui.designsystem.*
 import com.pico.spatial.ui.design.Text
@@ -21,22 +22,31 @@ import com.pico.spatial.ui.foundation.hover.spatialHoverEffect
 /** Presentation only. The existing binding owns all expanded claim actions and duplicate guards. */
 @Composable
 internal fun MagicTreePanelBinding(rewards:ProductivityRewards,expanded:Boolean,active:Boolean,
-    onExpand:()->Unit,onCollapse:()->Unit) {
+    onExpand:()->Unit,onCollapse:()->Unit,guide:com.ivory.magicgardenspatial.ui.onboarding.GardenGuide?=null) {
     if(!active) {Box(Modifier.fillMaxSize());return}
+    val card=guide?.card
     if(expanded) {
         EnchantedPanel(Modifier.fillMaxSize(),GardenPalette.SageGreen) {
-            NourishmentBinding(rewards,modifier=Modifier.fillMaxSize().padding(16.dp),onCollapse=onCollapse)
+            // 5B: while a guide step is active the Magic Tree speaks; the claim step keeps the existing button.
+            if(card!=null) com.ivory.magicgardenspatial.ui.onboarding.components.GuideCardPanel(guide,card,
+                Modifier.fillMaxSize().padding(16.dp)) {ClaimSeedButton(rewards)}
+            else NourishmentBinding(rewards,modifier=Modifier.fillMaxSize().padding(16.dp),onCollapse=onCollapse)
         }
     } else {
-        val state by rewards.state.collectAsState()
-        val error by rewards.storageError.collectAsState()
-        val view=NourishmentUiState.from(state,error)
+        val view=rememberNourishmentUiState(rewards,busy=false)
         val target=Modifier.fillMaxSize().clip(RoundedCornerShape(GardenSpace.PanelRadius))
             .spatialHoverEffect().clickable(onClickLabel="Open Magic Tree",role=Role.Button,onClick=onExpand)
             .semantics {contentDescription="Magic Tree compact nourishment"}
         EnchantedPanel(target,GardenPalette.SageGreen) {
-            Row(Modifier.fillMaxSize().padding(horizontal=16.dp),verticalAlignment=Alignment.CenterVertically,
+            // 5B: the summary names the plant. "Guide" marks a collapsed, waiting guide step.
+            val caption=if(card!=null) "Guide" else com.ivory.magicgardenspatial.ui.magictree.components.MagicTreeCopy.TITLE
+            if(view.exhausted) Column(Modifier.fillMaxSize(),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
+                Text(caption,color=GardenText.Title,style=androidx.compose.ui.text.TextStyle(fontSize=GardenType.Caption,lineHeight=26.sp),maxLines=1)
+                Text(view.progress,color=GardenPalette.Parchment,style=androidx.compose.ui.text.TextStyle(fontSize=32.sp,lineHeight=40.sp),maxLines=1)
+            } else Row(Modifier.fillMaxSize().padding(horizontal=16.dp),verticalAlignment=Alignment.CenterVertically,
                 horizontalArrangement=Arrangement.Center) {
+                Text(caption,color=GardenText.Title,fontSize=GardenType.Caption,maxLines=1)
+                Spacer(Modifier.width(12.dp))
                 Text(view.progress,color=GardenPalette.Parchment,fontSize=GardenType.CharmTime,maxLines=1)
                 if(view.showReadyDot(false)) {
                     Spacer(Modifier.width(10.dp))

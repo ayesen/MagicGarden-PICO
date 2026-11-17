@@ -21,7 +21,7 @@ class DeveloperPanelController(val profiles:DeveloperProfiles,private val trace:
     @Synchronized fun toggle() {if(profiles.debugBuild && !mutable.value.busy) {mutable.value=mutable.value.copy(open=!mutable.value.open,confirmation=null);if(!mutable.value.open) clearRunePreview();report("toggle open=${mutable.value.open}")}}
     @Synchronized fun close() {if(!mutable.value.busy) {mutable.value=mutable.value.copy(open=false,confirmation=null);clearRunePreview();report("close")}}
     /** D8: the rune preview is visual-only and ends with the DEV session. */
-    private fun clearRunePreview() {com.ivory.magicgardenspatial.ui.magictree.RuneVfxPreview.reset()}
+    private fun clearRunePreview() {com.ivory.magicgardenspatial.ui.magictree.RuneVfxPreview.reset();com.ivory.magicgardenspatial.ui.onboarding.OnboardingPreview.reset()}
     @Synchronized fun section(diagnostics:Boolean) {if(!mutable.value.busy) {mutable.value=mutable.value.copy(diagnostics=diagnostics,confirmation=null);report("section diagnostics=$diagnostics")}}
     @Synchronized fun hostChanged(value:String) {if(host!=value) {host=value;mutable.value=mutable.value.copy(confirmation=null);report("host_changed")}}
     suspend fun refreshStorage() {val ready=profiles.storageReady();mutable.update {it.copy(storageReady=ready)}}

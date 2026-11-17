@@ -17,8 +17,18 @@ class GardenDataServices(val id:String,val directory:File,val rewards:Productivi
     val tasks:TodoTaskStore,val timer:PomodoroRuntime,val blocked:String?=null) {
     val epoch=UUID.randomUUID().toString()
     val ivy=com.ivory.magicgardenspatial.domain.ivy.IvyStrokeStore(FileIvyRepository(File(directory,FileIvyRepository.NAME)),blocked!=null)
+    /** 5B guide state. Presentation only; classified once from existing play evidence when the file is missing. */
+    val onboarding=com.ivory.magicgardenspatial.domain.onboarding.OnboardingStore(
+        FileOnboardingRepository(File(directory,FileOnboardingRepository.NAME)),readOnly=blocked!=null) {
+        File(directory,"progression-v1.bin").exists() ||
+            FileTodoTaskRepository(File(directory,"todo-tasks-v1.txt")).load().tasks.isNotEmpty()
+    }
+    /** 5B revision: stage-0 gift and reveal-after-Confirm. Presentation only; in memory except the gift receipt. */
+    val delivery=com.ivory.magicgardenspatial.domain.onboarding.RewardDelivery(rewards,onboarding,tasks).also {
+        com.ivory.magicgardenspatial.domain.onboarding.RewardDelivery.bind(rewards,it)}
     val isTest get()=id!="player"
-    fun retire() {tasks.retireForDeveloperProfile();rewards.retireForDeveloperProfile();timer.retireForDeveloperProfile();ivy.retire()}
+    fun retire() {tasks.retireForDeveloperProfile();rewards.retireForDeveloperProfile();timer.retireForDeveloperProfile();ivy.retire();onboarding.retire()
+        com.ivory.magicgardenspatial.domain.onboarding.RewardDelivery.unbind(rewards)}
 }
 
 /** Process-owned profile boundary. Scenes and spatial-layout owners are deliberately not replaced. */

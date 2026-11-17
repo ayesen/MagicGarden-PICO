@@ -61,7 +61,8 @@ class DeveloperProfileFiles(val player:File,
         val entries=manifest.drop(3)
         val keys=entries.map {it.substringBefore('=')}
         require(keys.size==keys.distinct().size)
-        require(keys.toSet() in listOf((names+"active-pointer.txt").toSet(),(legacyNames+"active-pointer.txt").toSet()))
+        // Backups written before a file joined the profile set stay valid: accept every historical key set.
+        require(keys.toSet() in listOf(names,ivyNames,legacyNames).map {(it+"active-pointer.txt").toSet()})
         for(line in entries) {
             val pair=line.split('=');require(pair.size==2 && pair[0] in names+"active-pointer.txt")
             val file=File(folder,pair[0])
@@ -105,6 +106,9 @@ class DeveloperProfileFiles(val player:File,
         check(restored.copy(claimedDefinitions=plan.progression.claimedDefinitions,
             activeDefinition=plan.progression.activeDefinition)==plan.progression)
         timer.load()
+        // A reset tutorial also restarts the guide. Other actions keep the copied guide state.
+        if(action==DeveloperAction.Rewards || action==DeveloperAction.All)
+            FileOnboardingRepository(File(candidate,FileOnboardingRepository.NAME)).save(com.ivory.magicgardenspatial.domain.onboarding.OnboardingFlags.Fresh)
         if(action.clearsIvy) {
             // Candidate is unpublished: tasks, rewards and Ivy become authoritative together at pointer rename.
             IvyClearService.clear(FileIvyRepository(File(candidate,FileIvyRepository.NAME)),File(candidate,"ivy-clear-backups-v1"),sourceId)
@@ -133,7 +137,8 @@ class DeveloperProfileFiles(val player:File,
     companion object {
         const val reserveBytes=64L*1024*1024
         private val legacyNames=listOf("todo-tasks-v1.txt","todo-tasks-v1.txt.bak","progression-v1.bin","progression-v1.bin.schema1","pomodoro-timer-v1.txt")
-        val names=legacyNames+listOf(FileIvyRepository.NAME,FileIvyRepository.NAME+".bak")
+        private val ivyNames=legacyNames+listOf(FileIvyRepository.NAME,FileIvyRepository.NAME+".bak")
+        val names=ivyNames+FileOnboardingRepository.NAME
         private fun hash(bytes:ByteArray)=MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") {"%02x".format(it)}
     }
 }

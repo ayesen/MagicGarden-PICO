@@ -5,7 +5,11 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -19,17 +23,16 @@ import com.ivory.magicgardenspatial.ui.designsystem.*
 import com.ivory.magicgardenspatial.ui.todo.*
 import com.pico.spatial.ui.design.Checkbox
 import com.pico.spatial.ui.design.Text
-import com.pico.spatial.ui.design.TextField
 import com.pico.spatial.ui.foundation.hover.spatialHoverEffect
 
 @Composable
-internal fun TodoPanel(tasks: TodoTaskState, editor: TodoEditorState, expanded: Boolean,
+internal fun TodoPanel(tasks: TodoTaskState, visible: List<TodoTask>, editor: TodoEditorState, expanded: Boolean,
     onCollapse: ()->Unit,onExpand: ()->Unit,onDraft: (String)->Unit,onEdit: (TodoTask)->Unit,
     onCancel: ()->Unit,onSubmit: ()->Unit,onToggle: (String)->Unit,onDelete: (String)->Unit,
-    onReload: ()->Unit,onRestore: ()->Unit) {
+    onReload: ()->Unit,onRestore: ()->Unit,hint: String?=null,charmHint: String?=null) {
     if(!expanded) {
         FloatingCharm(if(tasks.status==TaskStatus.Loading) "…" else "${tasks.incompleteCount} left",
-            "To-Do Tree",GardenPalette.SageGreen,
+            charmHint ?: "To-Do Tree",GardenPalette.SageGreen,captionColor=if(charmHint!=null) GardenText.Title else GardenPalette.SageGreen,modifier=
             Modifier.fillMaxSize().clip(RoundedCornerShape(GardenSpace.PanelRadius))
                 .spatialHoverEffect().semantics { contentDescription="Open To-Do Tree" }.clickable(onClickLabel="Open To-Do Tree",role=Role.Button,onClick=onExpand))
         return
@@ -41,7 +44,7 @@ internal fun TodoPanel(tasks: TodoTaskState, editor: TodoEditorState, expanded: 
                 Text("To-Do Tree",Modifier.weight(1f),color=GardenPalette.MagicGold,fontSize=32.sp,fontFamily=FontFamily.Serif)
                 MagicButton("Collapse",onCollapse,compact=true,style=MagicButtonStyle.Quiet,accessibilityLabel="Collapse To-Do Tree")
             }
-            Text("${tasks.incompleteCount} incomplete / ${tasks.totalCount} total",color=GardenPalette.SageGreen,fontSize=GardenType.Body)
+            Text(TodoList.leftLabel(tasks.incompleteCount),color=GardenPalette.SageGreen,fontSize=GardenType.Body)
             when(tasks.status) {
                 TaskStatus.Loading -> Text("Loading your tasks…",color=GardenPalette.Parchment,fontSize=GardenType.Body)
                 TaskStatus.Error -> {
@@ -56,9 +59,9 @@ internal fun TodoPanel(tasks: TodoTaskState, editor: TodoEditorState, expanded: 
                 TaskStatus.Ready -> Unit
             }
             if(tasks.status==TaskStatus.Ready) {
-                TextField(value=editor.draft,onValueChange=onDraft,enabled=enabled,singleLine=true,
-                    placeholder={ Text(if(editor.editingId==null) "Add a task" else "Edit task title") },
-                    modifier=Modifier.fillMaxWidth().height(72.dp).semantics { contentDescription="Task title" })
+                // Yellow field with the same dark ink as the Add task button (GardenField pairs).
+                GardenTextField(editor.draft,onDraft,if(editor.editingId==null) "Add a task" else "Edit task title",
+                    Modifier.fillMaxWidth().height(72.dp).semantics { contentDescription="Task title" },enabled=enabled)
                 Row(horizontalArrangement=Arrangement.spacedBy(12.dp)) {
                     MagicButton(if(editor.editingId==null) "Add task" else "Save title",onSubmit,
                         enabled=enabled,compact=true)
@@ -68,14 +71,22 @@ internal fun TodoPanel(tasks: TodoTaskState, editor: TodoEditorState, expanded: 
             val error=editor.error ?: tasks.error
             if(error!=null && tasks.status!=TaskStatus.RecoveryRequired)
                 Text(error,color=GardenPalette.TomatoCoral,fontSize=GardenType.Caption,maxLines=2)
-            if(tasks.tasks.isEmpty() && tasks.status==TaskStatus.Ready) {
-                Box(Modifier.fillMaxWidth().weight(1f),contentAlignment=Alignment.Center) {
-                    Text("A little space for what matters.\nAdd your first task above.",color=GardenPalette.Parchment,fontSize=GardenType.Body)
+            if(visible.isEmpty() && tasks.status==TaskStatus.Ready) {
+                // 5B: suggestions fill the draft only; the player still presses Add task. No typing needed.
+                Column(Modifier.fillMaxWidth().weight(1f),horizontalAlignment=Alignment.CenterHorizontally,
+                    verticalArrangement=Arrangement.spacedBy(8.dp,Alignment.CenterVertically)) {
+                    Text("A little space for what matters. Try one:",color=GardenPalette.Parchment,fontSize=GardenType.Body,maxLines=1)
+                    for(suggestion in com.ivory.magicgardenspatial.ui.onboarding.GuideCopy.taskSuggestions)
+                        MagicButton(suggestion,{onDraft(suggestion)},enabled=enabled,compact=true,style=MagicButtonStyle.Quiet,
+                            accessibilityLabel="Suggestion: $suggestion",widthOverride=520.dp)
                 }
             } else {
                 LazyColumn(Modifier.fillMaxWidth().weight(1f),verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                    items(tasks.tasks,key={it.id}) { task ->
-                        Row(Modifier.fillMaxWidth().heightIn(min=80.dp),verticalAlignment=Alignment.CenterVertically,
+                    items(visible,key={it.id}) { task ->
+                        // A ticked task keeps its strike-through, fades, then leaves the list (it stays in the file).
+                        val alpha by animateFloatAsState(if(task.completed) 0f else 1f,
+                            tween(TodoList.FADE_MS,delayMillis=if(task.completed) (TodoList.LINGER_MS-TodoList.FADE_MS).toInt() else 0),label="task-leave")
+                        Row(Modifier.fillMaxWidth().heightIn(min=80.dp).alpha(alpha),verticalAlignment=Alignment.CenterVertically,
                             horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                             Checkbox(checked=task.completed,onCheckedChange={onToggle(task.id)},enabled=enabled,
                                 modifier=Modifier.semantics { contentDescription="Complete task ${task.id}" })
@@ -90,8 +101,9 @@ internal fun TodoPanel(tasks: TodoTaskState, editor: TodoEditorState, expanded: 
                     }
                 }
             }
-            Text(if(editor.busy) "Saving…" else "Use Add task or Save title to keep your changes.",
-                color=GardenPalette.SageGreen,fontSize=GardenType.Caption,maxLines=1)
+            // Role line for every player; a guide step replaces it with the next action.
+            Text(if(editor.busy) "Saving…" else hint ?: "Finished tasks nourish the Magic Tree.",
+                color=if(hint!=null && !editor.busy) GardenText.Title else GardenPalette.SageGreen,fontSize=GardenType.Caption,maxLines=1)
         }
     }
 }

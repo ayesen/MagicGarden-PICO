@@ -55,7 +55,21 @@ class NewPlayerUiInstrumentedTest {
     private fun isolated() {
         check(app.filesDir.canonicalPath.startsWith(context.cacheDir.canonicalPath+"/ui-qa-")) {"Refuse to test against player saves"}
         context.startActivity(context.packageManager.getLaunchIntentForPackage(context.packageName)!!)
-        text("Enter Garden");text("Magic Tree compact nourishment");text("To-Do Tree")
+        text("Enter Garden")
+        // 5B: a fresh profile starts with the guide open. Skip it through the UI so the unlock checks below run
+        // against the ordinary panels. The resumed process finds the tour already skipped.
+        if(app.developerProfiles.services.value.onboarding.state.value?.active==true) {
+            text("Magic Garden guide: Welcome");click("Skip tour");click("Confirm skip tour")
+            await("Tour not skipped") {app.developerProfiles.services.value.onboarding.state.value!!.finished==
+                com.ivory.magicgardenspatial.domain.onboarding.OnboardingFinish.Skipped}
+            // 5B revision: a new player has only the Magic Tree. The gift stays claimable after a skip; claim
+            // and confirm it through the UI so the To-Do Tree these checks use is present.
+            assertTrue(app.developerProfiles.services.value.delivery.giftPendingNow())
+            click("Claim Seed");click("Confirm reward");click("Collapse Magic Tree")
+            await("Gift not delivered") {!app.developerProfiles.services.value.delivery.giftPendingNow()}
+            assertTrue(app.productivityRewards.state.value.claimedStageIds.isEmpty())
+        }
+        text("Magic Tree compact nourishment");text("To-Do Tree")
     }
 
     @Test fun newPlayerLocksBothScenesThenNativeClaimUnlocksBothAtZeroOfTwo()=runBlocking {
@@ -86,7 +100,10 @@ class NewPlayerUiInstrumentedTest {
         assertFalse(PomodoroUnlockGate.fullVisible)
         click("Claim Seed")
         text("0/2")
-        await("Claim should expose existing Full Space model immediately") {PomodoroUnlockGate.fullVisible}
+        // 5B revision: owned at once, but the plant is revealed only after the reward popup is confirmed.
+        text("Reward received: Pomodoro Plant");assertFalse(PomodoroUnlockGate.fullVisible)
+        click("Confirm reward")
+        await("Confirm should expose the existing Full Space model") {PomodoroUnlockGate.fullVisible}
         assertTrue(PlantAccess.pomodoro(app.productivityRewards.state.value))
         assertEquals(PlantRewardClaimResult.AlreadyClaimed,app.productivityRewards.claimReward(FixedTutorial.Pomodoro.id))
         click("Back to Workspace")

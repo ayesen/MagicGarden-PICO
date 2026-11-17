@@ -71,6 +71,7 @@ internal fun DeveloperPanel(controller:DeveloperPanelController,host:String,conf
                 if(state.diagnostics) {
                     diagnostics()
                     RunePreviewControls(services.isTest,services.epoch)
+                    OnboardingControls(services)
                     Text("Ivy Diagnostics",style=PicoTheme.typography.titleMedium,color=GardenPalette.MagicGold)
                     Text("Saved Ivy: ${ivy.snapshot.strokes.size} (includes unresolved records)",color=GardenPalette.Parchment)
                     Button(onClick={controller.request(DeveloperAction.RemoveIvy)},
@@ -168,5 +169,24 @@ private fun RunePreviewControls(isTest:Boolean,epoch:String) {
         Button(onClick={RuneSeedCelebrations.preview(epoch)}) {Text("Replay seed rise")}
         Button(onClick={RuneVfxPreview.toggleSlow(epoch)}) {Text(if(pacing.slow>1f) "Slow motion: on" else "Slow motion: off")}
         Button(onClick={RuneVfxPreview.toggleHold(epoch)}) {Text(if(pacing.holdMs>0) "Hold at top: on" else "Hold at top: off")}
+    }
+}
+
+/**
+ * 5B: DEV-only onboarding tools. The preview is display only; "Restart" rewrites only the guide flags of
+ * the CURRENT isolated test profile. Neither touches tasks, rewards or the protected player profile.
+ */
+@Composable
+private fun OnboardingControls(services:com.ivory.magicgardenspatial.platform.GardenDataServices) {
+    Text("Onboarding guide",style=PicoTheme.typography.titleMedium,color=GardenPalette.MagicGold)
+    val flags by services.onboarding.state.collectAsState()
+    val preview=com.ivory.magicgardenspatial.ui.onboarding.OnboardingPreview.step.value
+    Text("Guide: ${flags?.let {"${it.origin.name.lowercase()}, finished=${it.finished.name.lowercase()}, welcome=${it.welcomeSeen}, seed=${it.todoSeedPlanted}, otherSpace=${it.otherSpaceSeen}, pomodoro=${it.pomodoroIntroSeen}"} ?: "unavailable (off)"}; preview: ${preview?.name ?: "off"}",
+        color=GardenPalette.Parchment)
+    if(!services.isTest) {Text("Available in an isolated test profile only.",color=GardenPalette.Parchment);return}
+    val scope=rememberCoroutineScope()
+    Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+        Button(onClick={com.ivory.magicgardenspatial.ui.onboarding.OnboardingPreview.next()}) {Text("Guide preview: next step")}
+        Button(onClick={com.ivory.magicgardenspatial.ui.onboarding.OnboardingPreview.reset();scope.launch {services.onboarding.restart()}}) {Text("Restart onboarding guide")}
     }
 }

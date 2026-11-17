@@ -3,6 +3,18 @@ package com.ivory.magicgardenspatial.ui.todo
 import com.ivory.magicgardenspatial.domain.todo.*
 import kotlinx.coroutines.flow.*
 
+/**
+ * What the task list shows. Finished tasks leave the list but stay in the task file: nothing is
+ * deleted, and their IDs keep deduplicating nourishment in the reward ledger.
+ */
+object TodoList {
+    /** How long a just-ticked task stays (struck through, fading) before it leaves the list. */
+    const val LINGER_MS = 900L
+    const val FADE_MS = 350
+    fun visible(tasks: List<TodoTask>, lingering: Set<String>): List<TodoTask> = tasks.filter { !it.completed || it.id in lingering }
+    fun leftLabel(open: Int): String = if (open == 1) "1 task left" else "$open tasks left"
+}
+
 data class TodoEditorState(val draft: String = "", val editingId: String? = null,
     val busy: Boolean = false, val error: String? = null, val confirmRecovery: Boolean = false)
 
@@ -10,6 +22,9 @@ data class TodoEditorState(val draft: String = "", val editingId: String? = null
 class TodoPanelController(val store: TodoTaskStore) {
     private val mutable = MutableStateFlow(TodoEditorState())
     val editor = mutable.asStateFlow()
+    private val lingeringIds = MutableStateFlow(emptySet<String>())
+    /** Tasks ticked in this panel that are still playing their strike-through before leaving the list. */
+    val lingering = lingeringIds.asStateFlow()
     fun draft(value: String) { if(!mutable.value.busy) mutable.value=mutable.value.copy(draft=value,error=null) }
     fun edit(task: TodoTask) { if(!mutable.value.busy) mutable.value=TodoEditorState(task.title,task.id) }
     fun cancel() { if(!mutable.value.busy) mutable.value=TodoEditorState() }
@@ -21,7 +36,12 @@ class TodoPanelController(val store: TodoTaskStore) {
             if(current.editingId==null) store.create(current.draft) else store.editTitle(current.editingId,current.draft)
         }
     }
-    suspend fun toggle(id: String) = command { store.toggleCompletion(id) }
+    suspend fun toggle(id: String) {
+        command { store.toggleCompletion(id) }
+        if(store.state.value.tasks.firstOrNull { it.id==id }?.completed!=true) return
+        lingeringIds.update { it+id }
+        try { kotlinx.coroutines.delay(TodoList.LINGER_MS) } finally { lingeringIds.update { it-id } }
+    }
     suspend fun delete(id: String) {
         command(clearDraft=mutable.value.editingId==id) { store.delete(id) }
     }

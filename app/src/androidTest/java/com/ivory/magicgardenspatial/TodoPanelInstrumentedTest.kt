@@ -153,8 +153,49 @@ class TodoPanelInstrumentedTest {
                 assertEquals(count,store.state.value.totalCount)
                 inst.waitForIdleSync()
             }
-            label("To-Do Tree"); label("0 incomplete / 0 total")
-            label("A little space for what matters.\nAdd your first task above.")
+            // QA round 2: measure the field as actually drawn. Returns (dominant fill, darkest pixel) inside the field.
+            fun luminance(c: Int): Double {
+                fun lin(v: Int): Double { val f=v/255.0; return if(f<=0.04045) f/12.92 else Math.pow((f+0.055)/1.055,2.4) }
+                return 0.2126*lin(android.graphics.Color.red(c))+0.7152*lin(android.graphics.Color.green(c))+0.0722*lin(android.graphics.Color.blue(c))
+            }
+            fun contrast(a: Int,b: Int): Double { val x=luminance(a); val y=luminance(b); return (maxOf(x,y)+0.05)/(minOf(x,y)+0.05) }
+            fun fieldPixels(tag: String): Pair<Int,Int> {
+                inst.waitForIdleSync(); SystemClock.sleep(400)
+                val bounds=Rect().also { label("Task title").getBoundsInScreen(it) }
+                var fill=0; var darkest=0
+                inst.runOnMainSync {
+                    val origin=IntArray(2).also { view!!.getLocationOnScreen(it) }
+                    val bitmap=android.graphics.Bitmap.createBitmap(view!!.width,view!!.height,android.graphics.Bitmap.Config.ARGB_8888)
+                    view!!.draw(android.graphics.Canvas(bitmap))
+                    val counts=HashMap<Int,Int>(); var dark=android.graphics.Color.WHITE
+                    val inset=10
+                    for(y in (bounds.top-origin[1]+inset) until (bounds.bottom-origin[1]-inset) step 2)
+                        for(x in (bounds.left-origin[0]+inset) until (bounds.right-origin[0]-inset) step 2) {
+                            if(x<0 || y<0 || x>=bitmap.width || y>=bitmap.height) continue
+                            val c=bitmap.getPixel(x,y)
+                            val key=c and 0xFFF8F8F8.toInt()
+                            counts[key]=(counts[key] ?: 0)+1
+                            if(android.graphics.Color.alpha(c)==255 && luminance(c)<luminance(dark)) dark=c
+                        }
+                    fill=counts.maxByOrNull { it.value }?.key ?: 0; darkest=dark
+                    bitmap.recycle()
+                }
+                android.util.Log.i("MagicGardenQa","TODO_FIELD_PIXELS state=$tag fill=#${Integer.toHexString(fill)} darkest=#${Integer.toHexString(darkest)} contrast=${contrast(fill,darkest)}")
+                return fill to darkest
+            }
+            fun assertYellow(tag: String,fill: Int) {
+                assertEquals("$tag field fill is opaque",255,android.graphics.Color.alpha(fill))
+                val gold=0xFFEFCB80.toInt()
+                assertTrue("$tag field fill #${Integer.toHexString(fill)} must be the yellow field colour",
+                    Math.abs(android.graphics.Color.red(fill)-android.graphics.Color.red(gold))<=24 &&
+                    Math.abs(android.graphics.Color.green(fill)-android.graphics.Color.green(gold))<=24 &&
+                    Math.abs(android.graphics.Color.blue(fill)-android.graphics.Color.blue(gold))<=24)
+            }
+            label("To-Do Tree"); label("0 tasks left")
+            // Resting field with its placeholder: yellow fill, dark placeholder.
+            fieldPixels("rest-placeholder").let { (fill,darkest) -> assertYellow("rest",fill)
+                assertTrue("placeholder must be dark on the yellow field",contrast(fill,darkest)>=3.0 && luminance(darkest)<luminance(fill)) }
+            label("A little space for what matters. Try one:")
             enter(" "); click("Add task"); label("Title must contain 1–200 nonblank characters")
             enter("")
             val nativeEditor=find(fixture()) { it.isEditable }!!
@@ -167,12 +208,12 @@ class TodoPanelInstrumentedTest {
             val typingUntil=SystemClock.uptimeMillis()+4000
             while(controller.editor.value.draft!="EmulatorInput" && SystemClock.uptimeMillis()<typingUntil) SystemClock.sleep(100)
             assertEquals("Android emulator keyboard text entry", "EmulatorInput",controller.editor.value.draft)
+            // Focused field with typed text: still yellow, text dark with at least 4.5:1 against the drawn fill.
+            fieldPixels("focused-text").let { (fill,darkest) -> assertYellow("focused",fill)
+                assertTrue("typed text contrast ${contrast(fill,darkest)} on the drawn field must be >=4.5",contrast(fill,darkest)>=4.5) }
             enter("First task"); click("Add task"); awaitTasks(1)
             val first=store.state.value.tasks.single()
-            label("1 incomplete / 1 total"); click("Complete task ${first.id}")
-            val until=SystemClock.uptimeMillis()+4000
-            while(store.state.value.completedCount!=1 && SystemClock.uptimeMillis()<until) SystemClock.sleep(50)
-            label("0 incomplete / 1 total")
+            label("1 task left")
             click("Edit task ${first.id}"); enter("Edited task"); click("Save title"); label("Edited task")
             assertEquals(first.createdAtMillis,store.state.value.tasks.single().createdAtMillis)
             val treeGate=TomatoTapGate()
@@ -180,7 +221,7 @@ class TodoPanelInstrumentedTest {
                 treeGate.begin(); expanded.value=TodoTreeTapPolicy.treeTap(expanded.value,treeGate)
             } }
             repeat(3) {
-                treeClick(); label("0 left")
+                treeClick(); label("1 left")
                 treeClick(); label("Edited task")
             }
             inst.runOnMainSync {
@@ -189,7 +230,7 @@ class TodoPanelInstrumentedTest {
             }
             label("Edited task")
             enter("Pending draft")
-            click("Collapse To-Do Tree"); label("0 left"); click("Open To-Do Tree")
+            click("Collapse To-Do Tree"); label("1 left"); click("Open To-Do Tree")
             assertEquals("Pending draft",controller.editor.value.draft)
             label("Edited task")
             inst.runOnMainSync { active.value=false }
@@ -205,9 +246,24 @@ class TodoPanelInstrumentedTest {
                 bitmap.recycle()
             }
             inst.runOnMainSync { active.value=true }
-            click("Delete task ${first.id}"); awaitTasks(0)
-            label("0 incomplete / 0 total")
-            assertTrue(runBlocking { TodoTaskStore(FileTodoTaskRepository(java.io.File(directory,"tasks"))).also { it.initialize() }.state.value.tasks.isEmpty() })
+            // QA round 2: a ticked task is struck through, then leaves the list. It stays in the store and the file.
+            enter(""); label("Edited task"); click("Complete task ${first.id}")
+            val until=SystemClock.uptimeMillis()+4000
+            while(store.state.value.completedCount!=1 && SystemClock.uptimeMillis()<until) SystemClock.sleep(50)
+            label("0 tasks left")
+            val goneUntil=SystemClock.uptimeMillis()+6000
+            fun listed()=find(fixture()) { it.text?.toString()=="Edited task" }!=null
+            while(listed() && SystemClock.uptimeMillis()<goneUntil) SystemClock.sleep(100)
+            assertFalse("Finished task must leave the list",listed())
+            label("A little space for what matters. Try one:")
+            assertEquals(1,store.state.value.totalCount);assertTrue(store.state.value.tasks.single().completed)
+            // Open tasks can still be deleted; the finished one is untouched.
+            enter("Second task"); click("Add task"); awaitTasks(2); label("1 task left")
+            val second=store.state.value.tasks.first { !it.completed }
+            click("Delete task ${second.id}"); awaitTasks(1)
+            label("0 tasks left")
+            val saved=runBlocking { TodoTaskStore(FileTodoTaskRepository(java.io.File(directory,"tasks"))).also { it.initialize() }.state.value.tasks }
+            assertEquals(listOf(first.id),saved.map { it.id });assertTrue(saved.single().completed)
         } finally {
             inst.runOnMainSync { holder?.let { host?.removeView(it) }; view?.disposeComposition() }
             directory.deleteRecursively()

@@ -51,6 +51,13 @@ class SpaceTransitionInstrumentedTest {
     }
     private fun launch() {
         check((ctx.applicationContext as com.ivory.magicgardenspatial.platform.SpatialApplication).filesDir.name.startsWith("ui-qa-"))
+        // 5B: these layout/transition checks assume the ordinary collapsed panels. On a fresh isolated profile,
+        // end the tour first (guide flags only); OnboardingGuideInstrumentedTest covers the tour itself.
+        (ctx.applicationContext as com.ivory.magicgardenspatial.platform.SpatialApplication).developerProfiles.services.value.onboarding.let { guide ->
+            if(guide.state.value?.active==true) kotlinx.coroutines.runBlocking {
+                // 5B revision: also mark the To-Do Tree gift as delivered, so the tree these checks use is present.
+                guide.update {it.copy(finished=com.ivory.magicgardenspatial.domain.onboarding.OnboardingFinish.Skipped,todoSeedPlanted=true)} }
+        }
         ctx.startActivity(ctx.packageManager.getLaunchIntentForPackage(ctx.packageName)!!)
     }
     private fun sharedLoadingTextPresent()=main {
@@ -87,7 +94,8 @@ class SpaceTransitionInstrumentedTest {
         inst.runOnMainSync {
             val roots=SpaceVisualDiagnostics.roots.values.filter {it.lease.registered}
             assertEquals("One current owner per role",roots.size,roots.map {it.space to it.lease.role}.distinct().size)
-            assertEquals(4,roots.count {it.space==VisualSpace.Shared})
+            // 5B revision: the reward popup adds one independent Shared owner (plants, menu, tree UI, DEV, popup).
+            assertEquals(5,roots.count {it.space==VisualSpace.Shared})
             for(entry in roots) {
                 val root=checkNotNull(entry.entity.get())
                 Log.i("MagicGardenQa","SPACE_OWNER_SAMPLE mono=${SystemClock.uptimeMillis()} sdk=${ctx.getSelfSpaceState()} expected=$expected space=${entry.space} root=${root.id} uuid=${root.getUUID()} role=${entry.lease.role} owner=${entry.lease.id} generation=${entry.lease.generation} enabled=${root.enabled} effective=${effective(root)}")
@@ -356,6 +364,8 @@ class SpaceTransitionInstrumentedTest {
         click("Collapse Magic Tree");polishLabels("Seed ready notification")
         click("Magic Tree compact nourishment");click("Claim Seed")
         polishLabels("0/2");polishAbsent("Seed ready notification")
+        // 5B revision: the unlocked plant appears only after the reward popup is confirmed.
+        polishAbsent("Open Pomodoro");click("Confirm reward")
         click("Collapse Magic Tree");polishLabels("Magic Tree compact nourishment","Open Pomodoro")
         polishAbsent("Seed ready notification","Claim Seed")
         assertEquals(com.ivory.magicgardenspatial.domain.progression.PlantRewardClaimResult.AlreadyClaimed,

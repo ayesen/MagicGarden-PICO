@@ -1,6 +1,8 @@
 package com.ivory.magicgardenspatial.ui.magictree
 
 import com.ivory.magicgardenspatial.domain.bottle.ProductivityRewards
+import com.ivory.magicgardenspatial.domain.onboarding.RewardDelivery
+import com.ivory.magicgardenspatial.domain.onboarding.TodoTreeGift
 import com.ivory.magicgardenspatial.domain.progression.PlantRewardClaimResult
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -21,12 +23,32 @@ class NourishmentController(val rewards: ProductivityRewards, private val io: Co
         return try {
             // Finish an accepted durable transaction even if navigation disposes this panel.
             withContext(NonCancellable+io) {
-                rewards.claimReward(expectedStageId).also { result ->
-                    // Visual only (Phase D): the seed celebration plays after a Granted claim, once per stage.
-                    if(result is PlantRewardClaimResult.Granted)
-                        RuneSeedCelebrations.granted(System.identityHashCode(rewards).toString(),result.stageId)
+                val delivery=RewardDelivery.of(rewards)
+                val owner=System.identityHashCode(rewards).toString()
+                if(expectedStageId==TodoTreeGift.stageId) {
+                    // Stage 0 (5B revision): the free To-Do Tree. Never reaches the ledger; the durable
+                    // receipt is saved first, then the same celebration plays.
+                    if(delivery?.claimGift(POPUP_DELAY_MS)==true) {
+                        RuneSeedCelebrations.granted(owner,expectedStageId)
+                        PlantRewardClaimResult.Granted(expectedStageId,emptyList())
+                    } else PlantRewardClaimResult.StorageUnavailable
+                } else {
+                    // The stage's plant stays out of the scene from before the ledger publishes the
+                    // unlock until the player confirms the popup. Display only; the ledger is unchanged.
+                    delivery?.begin(rewards.state.value.currentStage?.takeIf {it.id==expectedStageId})
+                    var result:PlantRewardClaimResult?=null
+                    try {
+                        result=rewards.claimReward(expectedStageId)
+                        // Visual only (Phase D): the seed celebration plays after a Granted claim, once per stage.
+                        if(result is PlantRewardClaimResult.Granted) RuneSeedCelebrations.granted(owner,result.stageId)
+                        result
+                    } finally { delivery?.finish(result,POPUP_DELAY_MS) }
                 }
             }
         } finally { mutableBusy.value=false; mutex.unlock() }
+    }
+    companion object {
+        /** The popup follows the seed celebration (default timeline) by a short beat. */
+        val POPUP_DELAY_MS:Long=RuneSeedMotion.Timeline.Default.duration+300
     }
 }

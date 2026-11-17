@@ -32,8 +32,42 @@ object GardenText {
     val Title = GardenPalette.MagicGold
     /** Player-facing problems that need action. */
     val Alert = GardenPalette.TomatoCoral
-    /** Text on a filled gold / sage control. */
+    /** Text on a filled gold / sage control. Prefer the pair in [GardenSurfaces]. */
     val OnControl = GardenPalette.ForestInk
+}
+/**
+ * A background and the text colours that belong on it. Text colour always follows the background the
+ * player actually sees: light text on the dark panel, dark ink on yellow / sage fills. UI code takes
+ * both colours from one pair and never combines a text colour with another pair's background.
+ * [background] may be translucent; it is then drawn over [GardenSurfaces.Panel].
+ */
+data class GardenSurface(val background: Color, val text: Color, val muted: Color)
+
+object GardenSurfaces {
+    /** The dark botanical panel (EnchantedPanel, GardenNotice). */
+    val Panel = GardenSurface(GardenPalette.ForestInk, GardenText.Primary, GardenText.Supporting)
+    /** Yellow fill: primary buttons and text inputs. */
+    val Gold = GardenSurface(GardenPalette.MagicGold, GardenPalette.ForestInk, GardenPalette.ForestInk.copy(alpha = 0.80f))
+    /** Sage fill: secondary and pressed buttons. */
+    val Sage = GardenSurface(GardenPalette.SageGreen, GardenPalette.ForestInk, GardenPalette.ForestInk.copy(alpha = 0.90f))
+    /** Faint gold wash over the panel: quiet buttons. Still a dark surface, so light text. */
+    val Quiet = GardenSurface(GardenPalette.MagicGold.copy(alpha = 0.14f), GardenText.Primary, GardenText.Supporting)
+    val Disabled = GardenSurface(GardenPalette.DisabledContainer, GardenPalette.DisabledContent, GardenPalette.DisabledContent)
+    val all = listOf(Panel, Gold, Sage, Quiet, Disabled)
+}
+
+/**
+ * Text input. The SDK field draws `backgroundColor` at rest and replaces the whole fill with
+ * `focusedColor` while focused, so both states are surfaces and both must pair with the same text.
+ * The field is yellow in both states, with the same dark ink as the Add task button.
+ */
+object GardenField {
+    val Rest = GardenSurfaces.Gold
+    val Focused = GardenSurfaces.Gold
+    /** Every fill the SDK can draw behind the field text. */
+    val states = listOf(Rest, Focused)
+    val Text = Rest.text
+    val Placeholder = Rest.muted
 }
 object GardenType {
     val Countdown = 112.sp

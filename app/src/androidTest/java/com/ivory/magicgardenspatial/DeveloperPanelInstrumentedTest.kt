@@ -198,6 +198,16 @@ class DeveloperPanelInstrumentedTest {
         fullTrace("reset-confirmation");click("Confirm developer operation")
         await("Full reset result") {!app.developerPanel.state.value.busy && app.todoTasks.state.value.tasks.isEmpty() && app.productivityRewards.state.value.bottle?.energy==0}
         fullTrace("reset-result")
+        // 5B: a full reset restarts the guide in the new generation; it opens the Magic Tree panel. Skip it
+        // through the UI so the refresh checks below see the ordinary panel.
+        assertEquals(com.ivory.magicgardenspatial.domain.onboarding.OnboardingFlags.Fresh,app.developerProfiles.services.value.onboarding.state.value)
+        click("Skip tour");click("Confirm skip tour")
+        // 5B revision: the reset profile has only the Magic Tree; its gift stays claimable after a skip.
+        assertTrue(app.developerProfiles.services.value.delivery.giftPendingNow())
+        click("Claim Seed");click("Confirm reward")
+        assertFalse(app.developerProfiles.services.value.delivery.giftPendingNow())
+        assertTrue(app.productivityRewards.state.value.claimedStageIds.isEmpty())
+        click("Collapse Magic Tree")
         assertEquals(SpaceState.FULL_SPACE,context.getSelfSpaceState())
         assertEquals(menuRoot,TreePanelDiagnostics.fullMenuRoot);assertEquals(treeRoot,TreePanelDiagnostics.fullRoot)
         assertEquals(0,app.productivityRewards.state.value.ivyCapacity)

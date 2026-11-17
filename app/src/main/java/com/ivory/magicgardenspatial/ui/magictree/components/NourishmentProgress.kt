@@ -12,6 +12,12 @@ import com.ivory.magicgardenspatial.ui.magictree.NourishmentUiState
 import com.pico.spatial.ui.design.PicoTheme
 import com.pico.spatial.ui.design.Text
 
+/** Permanent Magic Tree labels (5B): the plant's name and its role in one line. */
+internal object MagicTreeCopy {
+    const val TITLE="Magic Tree"
+    const val ROLE="Your finished work grows seeds."
+}
+
 /** Stateless progression-only content. Host supplies the botanical surface; navigation has a separate root. */
 @Composable
 internal fun NourishmentProgress(state: NourishmentUiState,onClaim:(String)->Unit,
@@ -33,13 +39,20 @@ internal fun NourishmentProgress(state: NourishmentUiState,onClaim:(String)->Uni
                     color=GardenPalette.Parchment,fontSize=GardenType.Caption,maxLines=1)
             }
         } else {
-            if(onCollapse==null) Text("Tree Nourishment",color=GardenPalette.MagicGold,style=PicoTheme.typography.titleMedium)
+            if(onCollapse==null) Text(MagicTreeCopy.TITLE,color=GardenText.Title,fontSize=GardenType.Title,maxLines=1)
             else Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-                Text("Tree Nourishment",modifier=Modifier.weight(1f),color=GardenPalette.MagicGold,style=PicoTheme.typography.titleMedium)
+                Text(MagicTreeCopy.TITLE,modifier=Modifier.weight(1f),color=GardenText.Title,fontSize=GardenType.Title,maxLines=1)
                 MagicButton("Close",onCollapse,compact=true,accessibilityLabel="Collapse Magic Tree")
             }
-            if(!state.exhausted) Text(state.progress,color=GardenPalette.Parchment,fontSize=GardenType.CharmTime)
-            Text(state.status,color=GardenPalette.SageGreen,fontSize=GardenType.Body,maxLines=1)
+            // Role line: what this plant is for, shown to every player.
+            Text(MagicTreeCopy.ROLE,color=GardenText.Supporting,fontSize=GardenType.Minimum,maxLines=1)
+            if(!state.exhausted) Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(16.dp)) {
+                Text(state.progress,color=GardenPalette.Parchment,fontSize=GardenType.CharmTime,maxLines=1)
+                Column {
+                    Text(state.status,color=GardenPalette.SageGreen,fontSize=GardenType.Body,maxLines=1)
+                    state.nextSeed?.let {Text("Next seed: $it",color=GardenText.Primary,fontSize=GardenType.Minimum,maxLines=1)}
+                }
+            } else Text(state.status,color=GardenPalette.SageGreen,fontSize=GardenType.Body,maxLines=1)
         }
         if(claimsEnabled && !state.exhausted) Row(Modifier.height(72.dp),horizontalArrangement=Arrangement.spacedBy(12.dp),
             verticalAlignment=Alignment.CenterVertically) {

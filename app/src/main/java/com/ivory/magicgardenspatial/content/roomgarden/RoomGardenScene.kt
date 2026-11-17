@@ -32,6 +32,16 @@ internal class RoomGardenScene(private val features: List<RoomGardenFeature> = e
         pomodoroAvailable=available
         PomodoroUnlockGate.apply(plant(SpatialObjectType.TOMATO_CLOCK)?.root,available,"Full")
     }
+    /** 5B revision: visibility only, like the Pomodoro gate; saved poses and data are untouched. */
+    private var todoAvailable=true
+    fun setTodoAvailable(available:Boolean) {
+        if(modeLease?.registered==false) return
+        todoAvailable=available
+        plant(SpatialObjectType.TODO_TREE)?.root?.let {
+            if(it.enabled!=available) {it.enabled=available;Log.i("MagicGardenRoom","TODO_TREE_GATE space=Full available=$available enabled=${it.enabled}")}
+        }
+        com.ivory.magicgardenspatial.content.TodoTreeGateProbe.report("Full",plant(SpatialObjectType.TODO_TREE)?.root)
+    }
     private var root: Entity?=null
     private var content:SpatialViewContent?=null
     private val plants=linkedMapOf<String,SpatialObjectInstance>()
@@ -78,6 +88,7 @@ internal class RoomGardenScene(private val features: List<RoomGardenFeature> = e
         load(layout.clock.id) { TomatoClockFactory(loader).create(layout.clock,owner,admit=::admit) }
         setPomodoroAvailable(pomodoroAvailable)
         load(layout.tree.id) { TodoTreeFactory(loader).create(layout.tree,owner,admit=::admit) }
+        setTodoAvailable(todoAvailable)
     }
 
     suspend fun loadMagicTree(loader:AssetModelLoader,pose:PotTransform) {

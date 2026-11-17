@@ -3,6 +3,16 @@ package com.ivory.magicgardenspatial.content
 import android.util.Log
 import com.pico.spatial.core.ecs.Entity
 
+/** Read-only record of whether each scene currently shows its To-Do Tree (5B revision; diagnostics/tests). */
+internal object TodoTreeGateProbe {
+    @Volatile var sharedVisible=false
+    @Volatile var fullVisible=false
+    fun report(space:String,root:Entity?) {
+        val visible=root?.enabled==true
+        if(space=="Shared") sharedVisible=visible else fullVisible=visible
+    }
+}
+
 internal object PomodoroUnlockGate {
     @Volatile var sharedLoaded=false
     @Volatile var sharedVisible=false

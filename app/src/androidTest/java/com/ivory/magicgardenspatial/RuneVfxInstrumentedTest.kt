@@ -542,6 +542,12 @@ class RuneVfxInstrumentedTest {
      */
     @Test fun phaseDHoverRestorePhase1() {
         check(app.applicationContext.filesDir.name.startsWith("ui-qa-new-")) { "Run only under NewPlayerUiProfileRunner" }
+        // 5B revision: a new player's tree starts Ready with the To-Do Tree gift. This probe is about the
+        // ledger's Ready hover, so mark the gift as delivered first (guide flag only, isolated profile).
+        kotlinx.coroutines.runBlocking {
+            (app.applicationContext as com.ivory.magicgardenspatial.platform.SpatialApplication).developerProfiles.services.value.onboarding
+                .update { it.copy(todoSeedPlanted = true) }
+        }
         app.startActivity(app.packageManager.getLaunchIntentForPackage(app.packageName)!!)
         try {
             await("Shared rune VFX", 120_000) { main { rig("Shared") != null } }

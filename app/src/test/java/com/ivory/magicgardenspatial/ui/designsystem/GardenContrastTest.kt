@@ -35,6 +35,38 @@ class GardenContrastTest {
         assertTrue(contrast(GardenPalette.DisabledContent,GardenPalette.DisabledContainer)>=4.5)
         assertTrue(GardenType.Minimum.value>=20f)
     }
+    private fun over(top: Color, base: Color): Color { val a=top.alpha
+        return Color(top.red*a+base.red*(1-a),top.green*a+base.green*(1-a),top.blue*a+base.blue*(1-a)) }
+    /** The colour the player sees for a pair: its background drawn over the panel, its text drawn over that. */
+    private fun assertPair(name: String, pair: GardenSurface) {
+        val background=over(pair.background,GardenPalette.ForestInk)
+        for((role,colour) in listOf("text" to pair.text,"muted" to pair.muted)) {
+            val seen=over(colour,background)
+            assertTrue("$name $role contrast ${contrast(seen,background)} must be >=4.5",contrast(seen,background)>=4.5)
+            // Direction rule: dark ink on light fills, light text on dark surfaces. Never the same side.
+            if(luminance(background)>0.3) assertTrue("$name $role must be dark on a light fill",luminance(seen)<0.15)
+            else assertTrue("$name $role must be light on a dark surface",luminance(seen)>0.3)
+        }
+    }
+    @Test fun everySurfacePairKeepsItsTextReadableOnItsOwnBackground() {
+        val names=listOf("Panel","Gold","Sage","Quiet","Disabled")
+        GardenSurfaces.all.forEachIndexed { index,pair -> assertPair(names[index],pair) }
+        assertTrue(GardenSurfaces.all.size==names.size)
+    }
+    @Test fun textInputIsDarkInkOnTheYellowFieldInEveryStateTheSdkDraws() {
+        // QA: the first fix set light text for a dark resting fill, but the SDK replaces the whole fill
+        // with focusedColor (then gold) while focused, and the old test only checked the resting fill.
+        // Every fill the field can show is listed in GardenField.states and checked against the text.
+        assertTrue(GardenField.states.size==2)
+        GardenField.states.forEachIndexed { index,pair ->
+            assertPair("field state $index",pair)
+            assertTrue("the field is yellow",over(pair.background,GardenPalette.ForestInk)==GardenPalette.MagicGold)
+            assertTrue("field text belongs to the fill it is drawn on",GardenField.Text==pair.text && GardenField.Placeholder==pair.muted)
+        }
+        // Same ink as the Add task button; the placeholder is that ink, translucent.
+        assertTrue(GardenField.Text==GardenSurfaces.Gold.text && GardenField.Text==GardenPalette.ForestInk)
+        assertTrue(GardenField.Placeholder==GardenPalette.ForestInk.copy(alpha=GardenField.Placeholder.alpha) && GardenField.Placeholder.alpha<1f)
+    }
     @Test fun activeControllerButtonLabelsHaveStrongContrast() {
         assertTrue(contrast(GardenPalette.ForestInk,GardenPalette.MagicGold)>=4.5)
         assertTrue(contrast(GardenPalette.ForestInk,GardenPalette.SageGreen)>=4.5)

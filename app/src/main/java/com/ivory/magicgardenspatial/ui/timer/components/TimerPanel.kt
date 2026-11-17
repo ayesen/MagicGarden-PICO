@@ -68,6 +68,8 @@ internal fun TimerPanel(presentation: TimerPresentation, error: String?, onColla
                                     SessionChoices(page,interactive && error==null && presentation.phase!=null,onAction)
                                     if(error!=null || presentation.phase==null)
                                         Text(error ?: "Loading timer",color=GardenPalette.SageGreen,fontSize=GardenType.Body)
+                                    // Role line (5B): after the tutorial, focus and rest sessions both nourish the tree.
+                                    else Text("Finished sessions nourish the Magic Tree.",color=GardenText.Supporting,fontSize=GardenType.Minimum,maxLines=1)
                                 }
                             }
                         } else {

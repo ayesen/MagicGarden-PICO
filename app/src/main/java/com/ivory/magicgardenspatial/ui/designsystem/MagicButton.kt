@@ -25,30 +25,31 @@ enum class MagicButtonStyle { Primary, Secondary, Quiet }
 @Composable
 fun MagicButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier,
     enabled: Boolean = true, style: MagicButtonStyle = MagicButtonStyle.Primary,
-    compact: Boolean = false, accessibilityLabel: String? = null) {
+    compact: Boolean = false, accessibilityLabel: String? = null, widthOverride: androidx.compose.ui.unit.Dp? = null) {
     val target=if(accessibilityLabel==null) modifier else modifier.semantics { contentDescription=accessibilityLabel }
-    val width=if(compact) 148.dp else 228.dp
+    val width=widthOverride ?: if(compact) 148.dp else 228.dp
     val height=if(compact) 48.dp else GardenSpace.ButtonHeight
     val shape=RoundedCornerShape(GardenSpace.ButtonRadius)
     if(!enabled) {
         // SDK buttonColors customizes enabled colors only. Keep a grey, non-actionable
         // Botanical slot instead of installing a disabled pointer/hover target.
-        Box(target.size(width,height).clip(shape).background(GardenPalette.DisabledContainer)
+        Box(target.size(width,height).clip(shape).background(GardenSurfaces.Disabled.background)
             .semantics(mergeDescendants=true) { role=Role.Button; disabled() },
             contentAlignment=Alignment.Center) {
-            Text(label,color=GardenPalette.DisabledContent,fontSize=GardenType.Body)
+            Text(label,color=GardenSurfaces.Disabled.text,fontSize=GardenType.Body)
         }
         return
     }
     val interactionSource=remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
-    val fill=when {
-        pressed -> if(style==MagicButtonStyle.Secondary) GardenPalette.MagicGold else GardenPalette.SageGreen
-        style==MagicButtonStyle.Primary -> GardenPalette.MagicGold
-        style==MagicButtonStyle.Secondary -> GardenPalette.SageGreen
-        else -> GardenPalette.MagicGold.copy(alpha=0.14f)
+    // Fill and label always come from one pair, so the label follows the fill in every state.
+    val surface=when {
+        pressed -> if(style==MagicButtonStyle.Secondary) GardenSurfaces.Gold else GardenSurfaces.Sage
+        style==MagicButtonStyle.Primary -> GardenSurfaces.Gold
+        style==MagicButtonStyle.Secondary -> GardenSurfaces.Sage
+        else -> GardenSurfaces.Quiet
     }
-    val ink=if(pressed || style!=MagicButtonStyle.Quiet) GardenPalette.ForestInk else GardenPalette.Parchment
+    val fill=surface.background; val ink=surface.text
     // Enabled SDK Button owns spatial hover and pressed semantics. Do not double-apply hover.
     Button(onClick=onClick,modifier=target,enabled=enabled,
         size=ButtonDefaults.buttonSize(width=width,height=height),

@@ -19,6 +19,7 @@ import com.ivory.magicgardenspatial.ui.magictree.RuneVfxPlanner
 import com.ivory.magicgardenspatial.ui.magictree.RuneVfxPreview
 import com.ivory.magicgardenspatial.ui.magictree.RuneVfxStatus
 import com.ivory.magicgardenspatial.ui.magictree.RuneVfxStyle
+import com.ivory.magicgardenspatial.ui.magictree.RuneVisualKind
 import com.ivory.magicgardenspatial.ui.magictree.RuneVisualTarget
 import com.ivory.magicgardenspatial.ui.magictree.approxEquals
 import com.pico.spatial.core.ecs.BoundingBox
@@ -810,8 +811,13 @@ internal suspend fun runMagicTreeRuneVfx(context: Context, space: String, tree: 
     try {
         val planner = RuneVfxPlanner(dormantProvider = { RuneVfxPreview.dormant(RuneVfxPreview.state.value, previewAllowed, epoch) },
             tuningProvider = { RuneVfxPreview.halo(RuneVfxPreview.state.value, previewAllowed, epoch) })
+        // 5B revision: the stage-0 To-Do Tree gift shows as Ready (full ring, halo, hovering seed) in front of
+        // the ledger. Read-only here; the claim and its receipt belong to RewardDelivery.
+        val delivery = com.ivory.magicgardenspatial.domain.onboarding.RewardDelivery.of(rewards)
+        val gift: Flow<Boolean> = delivery?.giftPending ?: kotlinx.coroutines.flow.flowOf(false)
         fun target(): RuneVisualTarget {
-            val live = RuneVisualTarget.from(MagicTreePresentation.from(rewards.state.value, rewards.storageError.value == null))
+            val live = if (delivery?.giftPendingNow() == true) RuneVisualTarget(RuneVisualKind.Ready, 360.0)
+                else RuneVisualTarget.from(MagicTreePresentation.from(rewards.state.value, rewards.storageError.value == null))
             return RuneVfxPreview.resolve(live, RuneVfxPreview.state.value, previewAllowed, epoch)
         }
         planner.retarget(target(), SystemClock.uptimeMillis(), snap = true)
@@ -836,8 +842,9 @@ internal suspend fun runMagicTreeRuneVfx(context: Context, space: String, tree: 
         }
         // Visibility proof: after a celebration starts, poll the orb's native readback until it is visible.
         launch { seedWatch.collectLatest { w -> if (w != null) watchSeed(space, r, w) } }
-        combine(rewards.state, rewards.storageError, RuneVfxPreview.state, visible.distinctUntilChanged(), RuneSeedCelebrations.events) {
-            _, _, preview, shown, celebration -> Triple(preview, shown, celebration) }
+        combine(combine(rewards.state, rewards.storageError, gift) { _, _, pending -> pending }, RuneVfxPreview.state,
+            visible.distinctUntilChanged(), RuneSeedCelebrations.events) {
+            _, preview, shown, celebration -> Triple(preview, shown, celebration) }
             .collectLatest { (_, shown, celebration) ->
                 if (!admit()) { r.setVisible(false); RuneVfxStatus.clear(space); return@collectLatest }
                 val now = SystemClock.uptimeMillis()
