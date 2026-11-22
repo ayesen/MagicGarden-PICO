@@ -14,7 +14,9 @@ import com.pico.spatial.ui.design.Text
 
 /** Stage-owned AttachmentPanel tools; window-attached Augment/Toolbar requires a WindowContainer. */
 @Composable
-internal fun IvyPlantingToolbar(state:IvyPlantingUiState,ready:Boolean,onEnter:()->Unit,onExit:()->Unit,onErase:()->Unit,plantUnlocked:Boolean=true) {
+internal fun IvyPlantingToolbar(state:IvyPlantingUiState,ready:Boolean,onEnter:()->Unit,onExit:()->Unit,onErase:()->Unit,plantUnlocked:Boolean=true,
+    /** MVP B1: spatial data access is missing. Shown under an unlocked Plant Ivy and while editing. */
+    accessHint:String?=null) {
     EnchantedPanel(Modifier.fillMaxSize().semantics { contentDescription="Wall planting tools" }) {
         Column(Modifier.fillMaxSize().padding(horizontal=10.dp,vertical=12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
             Row(horizontalArrangement=Arrangement.spacedBy(12.dp)) {
@@ -23,10 +25,12 @@ internal fun IvyPlantingToolbar(state:IvyPlantingUiState,ready:Boolean,onEnter:(
                 MagicButton("Erase Ivy",onErase,enabled=ready && !state.erasing,style=MagicButtonStyle.Quiet)
             }
             // One fixed line: a blocking reason replaces the routine status instead of failing silently.
-            val hint=state.hint ?: IvyPlayerHint.Locked.text.takeIf { ready && !plantUnlocked && !state.editing }
+            val hint=accessHint?.takeIf { state.editing } ?: state.hint
+                ?: IvyPlayerHint.Locked.text.takeIf { ready && !plantUnlocked && !state.editing } ?: accessHint
             if(hint!=null) Text(hint,color=GardenText.Alert,fontSize=GardenType.Minimum,maxLines=1,overflow=TextOverflow.Ellipsis,
                 modifier=Modifier.semantics { contentDescription="Ivy hint: $hint" })
-            else Text("${state.paths} paths · ${state.status}",color=GardenText.Supporting,fontSize=GardenType.Minimum,maxLines=1,
+            // MVP B4: player guidance only. The raw session status (path counts, unresolved/parked) stays in DEV.
+            else Text(state.guidance ?: " ",color=GardenText.Supporting,fontSize=GardenType.Minimum,maxLines=1,
                 overflow=TextOverflow.Ellipsis)
         }
     }

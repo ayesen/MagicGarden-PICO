@@ -111,7 +111,7 @@ class OnboardingGuideInstrumentedTest {
         await("Suggested task was not created") {app.todoTasks.state.value.totalCount==1}
         val task=app.todoTasks.state.value.tasks.single()
         assertEquals(GuideCopy.taskSuggestions[0],task.title);assertFalse(task.completed)
-        step(OnboardingStep.TakeItWithYou);text("Tick the box when it's done.")
+        step(OnboardingStep.CompleteTask);text("Tick the box when it's done.") // MVP B3: no detour to the garden first.
         assertEquals(0,rewards.bottle!!.energy)
         // The other space: same step state, flag recorded, nothing granted.
         click("Enter Garden")
@@ -170,7 +170,7 @@ class OnboardingGuideInstrumentedTest {
         text("Reward received: Magic Ivy");assertFalse(present("Magic Garden guide: DrawIvy"))
         click("Confirm reward")
         await("Popup not cleared") {!delivery.state.value.busy}
-        step(OnboardingStep.DrawIvy);text("Draw magic vines in your garden. Press Enter Garden on the menu.")
+        step(OnboardingStep.DrawIvy);text("Draw magic vines on your walls. Press Enter Garden on the menu and allow spatial access when asked.")
         assertFalse(present("Guide: Got it"))
         click("Enter Garden")
         await("Full Space") {context.getSelfSpaceState()==SpaceState.FULL_SPACE}

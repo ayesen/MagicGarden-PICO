@@ -110,6 +110,44 @@ class SpaceTransitionInstrumentedTest {
             }
         }
     }
+    /**
+     * Headset QA round 2. P0-A: in Plant/Erase mode the core plants are not ray targets, and they are again
+     * afterwards. P1-C: the drag highlight shows every support plane and has no collider of its own.
+     * Emulator evidence only; the controller ray itself is a headset check.
+     */
+    @Test fun paintingParksPlantRayTargetsAndDragHighlightShowsSupports() {
+        launch();readyShared();full()
+        fun scene()=checkNotNull(RoomGardenScene.current)
+        fun ivy()=checkNotNull(com.ivory.magicgardenspatial.content.roomgarden.RoomIvySession.current)
+        fun targets()=scene().plantRayTargets()
+        await("Plants are ray targets before painting") {main {targets().let {it.size==3 && it.values.all {v->v.first && v.second}}}}
+        await("Erase mode entered") {main {ivy().enterErase();ivy().editing}}
+        await("Plants are not ray targets while painting") {main {
+            Log.i("MagicGardenQa","QA2_PLANT_TARGETS painting=true targets=${targets()} parked=${scene().parkedPlantTargets().size}")
+            targets().values.none {it.first || it.second} && scene().parkedPlantTargets().size==3
+        }}
+        inst.runOnMainSync {
+            // The models stay where they were and stay visible.
+            for(type in types) assertTrue("$type visible",effective(scene().plant(type)?.root))
+            ivy().exit()
+        }
+        await("Plants are ray targets again") {main {
+            Log.i("MagicGardenQa","QA2_PLANT_TARGETS painting=false targets=${targets()} parked=${scene().parkedPlantTargets().size}")
+            targets().values.all {it.first && it.second} && scene().parkedPlantTargets().isEmpty()
+        }}
+        inst.runOnMainSync {for(type in types) assertNotNull("$type resolves for tap and drag",scene().resolve(scene().plant(type)?.root))}
+        val planes=ivy().planeSession()
+        await("Support planes") {main {planes.supportGeometry().isNotEmpty()}}
+        inst.runOnMainSync {
+            val supports=planes.supportGeometry().map {it.id}.toSet()
+            planes.highlightSupports(true)
+            Log.i("MagicGardenQa","QA2_SUPPORT_HIGHLIGHT supports=${supports.size} shown=${planes.highlightedSupports().size}")
+            assertEquals(supports,planes.highlightedSupports())
+        }
+        await("Highlight does not take the ray") {main {targets().values.all {it.first}}}
+        inst.runOnMainSync {planes.highlightSupports(false);assertTrue(planes.highlightedSupports().isEmpty())}
+        shared()
+    }
     @Test fun completedImportsHaveExclusiveNativeModeOwnership() {
         launch()
         await("Shared plants") {main {types.all {GardenInputDiagnostics.scene?.get()?.plantRoot(it)!=null}}}
@@ -427,14 +465,25 @@ class SpaceTransitionInstrumentedTest {
         }
     }
     private fun checkRowAndRays(full:Boolean) {
+        // MVP B2: Full Space plants are set once on a detected support plane in front of the player.
+        val marker=app.developerProfiles.services.value.fullSurface // The app-owned instance; a second one would cache its first read.
+        if(full) await("Full plants not set on a surface") {marker.unsettled().isEmpty()}
+        var support=0f
         inst.runOnMainSync {
             val (owner,roots)=rowRoots(full)
+            if(full) support=roots.getValue(SpatialObjectType.MAGIC_TREE).getVisualBounds(owner,true,true).min.y
             for((type,root) in roots) {
                 val b=root.getVisualBounds(owner,true,true)
                 val expected=CorePlantArrangement.pose(type,full)
                 val position=root.transform().position
-                assertEquals(expected.position.x,position.x,.001f);assertEquals(expected.position.y,position.y,.001f);assertEquals(expected.position.z,position.z,.001f)
-                assertEquals(if(full) CorePlantArrangement.FullSupport else CorePlantArrangement.SharedSupport,b.min.y,.002f)
+                if(full) {
+                    assertEquals(CorePlantArrangement.fullLateral(type),position.x,.16f)
+                    assertTrue("In front of the player: $position",position.z<-.4f && position.z>-2.4f)
+                    assertEquals("All three rest on the same detected floor",support,b.min.y,.02f)
+                } else {
+                    assertEquals(expected.position.x,position.x,.001f);assertEquals(expected.position.y,position.y,.001f);assertEquals(expected.position.z,position.z,.001f)
+                    assertEquals(CorePlantArrangement.SharedSupport,b.min.y,.002f)
+                }
                 assertEquals(0f,root.transform().quaternion.y,.001f);assertEquals(1f,root.transform().quaternion.w,.001f)
                 assertTrue(effective(root))
                 Log.i("MagicGardenQa","PLANT_ROW_AFTER full=$full type=$type root=${root.id} bounds=$b pose=$position baseY=${b.min.y}")
@@ -447,7 +496,7 @@ class SpaceTransitionInstrumentedTest {
             }
             val magic=checkNotNull(roots[SpatialObjectType.MAGIC_TREE])
             val base=magic.getChildren().single {it.getName()=="MagicTreeAnchor_Tree_Base_Center"}.convertPositionTo(Vector3.ZERO,owner)
-            assertEquals(if(full) 0f else CorePlantArrangement.SharedSupport,base.y,.002f)
+            assertEquals(if(full) support else CorePlantArrangement.SharedSupport,base.y,if(full) .02f else .002f)
             for((x,y) in listOf(.25f to .35f,-.25f to .35f,-.045f to -.228f,0f to -.425f)) {
                 val hits=checkNotNull(magic.scene).rayCast(Vector3(x,y,.9f),Vector3(0f,0f,-1f),1.8f,
                     com.pico.spatial.core.ecs.simulation.CollisionCastHitMode.ALL,com.pico.spatial.core.ecs.simulation.CollisionGroup(),magic).results

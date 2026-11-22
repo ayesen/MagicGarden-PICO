@@ -66,14 +66,15 @@ class SurfacePlacementController {
         cancel()
         return result
     }
-    fun snapReleased(plant:SpatialObjectSnapshot,footprint:PlantFootprint):SurfacePlacementCommit? {
+    fun snapReleased(plant:SpatialObjectSnapshot,footprint:PlantFootprint,
+                     supports:Collection<DetectedSurface> = mutable.value.surfaces.values):SurfacePlacementCommit? {
         val s=mutable.value
         if(!s.tracking) return null
         val p=plant.transform.position
-        val ray=SurfaceRay(SurfacePoint(p.x,p.y+footprint.min.y+0.08f,p.z),SurfacePoint(0f,-1f,0f))
-        val hit=s.surfaces.values.filter { it.kind()==SurfaceKind.Support }
-            .mapNotNull { SurfaceGeometry.intersect(ray,it,0.22f) }.minByOrNull { it.distance } ?: return null
-        return SurfaceGeometry.aligned(hit,footprint,plant.transform.scale)?.takeIf { pose ->
+        // MVP B2: the support plane below the released plant, at any height; the pot may overhang an edge.
+        val (hit,rootY)=FullPlantPlacement.below(supports,SurfacePoint(p.x,p.y,p.z),footprint) ?: return null
+        return (SurfaceGeometry.aligned(hit,footprint,plant.transform.scale,plantRest=true)
+            ?: plant.transform.copy(position=PotVector(p.x,rootY,p.z))).takeIf { pose ->
             runCatching { LayoutValidation.validate(listOf(FlowerpotData(plant.id,pose))) }.isSuccess
         }?.let { SurfacePlacementCommit(plant.copy(transform=it),hit.surface.id) }
     }

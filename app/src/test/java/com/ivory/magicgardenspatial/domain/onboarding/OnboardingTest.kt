@@ -32,8 +32,10 @@ class OnboardingTest {
         assertEquals(OnboardingStep.GiftSeed, step(OnboardingFlags.Fresh.copy(welcomeSeen = true), facts()))
         assertEquals(OnboardingStep.MeetTodo, step(started, facts()))
         assertEquals(OnboardingStep.AddTask, step(started, facts(panel = true)))
-        assertEquals(OnboardingStep.TakeItWithYou, step(started, facts(tasks = 1)))
+        // MVP B3: the task step follows the added task directly, whether or not the garden was visited.
+        assertEquals(OnboardingStep.CompleteTask, step(started, facts(tasks = 1)))
         assertEquals(OnboardingStep.CompleteTask, step(started.copy(otherSpaceSeen = true), facts(tasks = 1)))
+        assertFalse(OnboardingStep.entries.any { it.name == "TakeItWithYou" })
         assertEquals(OnboardingStep.Claim, step(started, facts(ready = true, tasks = 1, open = 0)))
         assertEquals(OnboardingStep.MeetPomodoro, step(started, facts(tutorial = true, tasks = 1, open = 0)))
         assertEquals(OnboardingStep.WhatsNext, step(started.copy(pomodoroIntroSeen = true), facts(tutorial = true)))
@@ -205,11 +207,15 @@ class OnboardingTest {
 
     @Test fun guideNeverOffersAButtonThatCouldReplaceARealAction() {
         // Steps completed by real state (task, claim, space) have no "next" button to skip them.
-        for (step in listOf(OnboardingStep.MeetTodo, OnboardingStep.AddTask, OnboardingStep.TakeItWithYou, OnboardingStep.CompleteTask))
+        for (step in listOf(OnboardingStep.MeetTodo, OnboardingStep.AddTask, OnboardingStep.CompleteTask))
             assertEquals(GuideAction.None, GuideCopy.card(step, GuideSpace.Shared)!!.action)
         assertEquals(GuideAction.Claim, GuideCopy.card(OnboardingStep.Claim, GuideSpace.Full)!!.action)
-        assertTrue(GuideCopy.card(OnboardingStep.TakeItWithYou, GuideSpace.Shared)!!.body.contains("Enter Garden"))
-        assertTrue(GuideCopy.card(OnboardingStep.TakeItWithYou, GuideSpace.Full)!!.body.contains("Back to Workspace"))
+        // MVP B3: no card before the claim sends the player to the other space.
+        for (step in listOf(OnboardingStep.Welcome, OnboardingStep.GiftSeed, OnboardingStep.MeetTodo, OnboardingStep.AddTask,
+            OnboardingStep.CompleteTask, OnboardingStep.Claim)) for (space in GuideSpace.entries) {
+            val body = GuideCopy.card(step, space)!!.body
+            assertFalse("$step $space", body.contains("Enter Garden") || body.contains("Back to Workspace"))
+        }
         assertEquals("Select me", GuideCopy.todoCharm(OnboardingStep.MeetTodo)); assertNull(GuideCopy.todoCharm(OnboardingStep.AddTask))
         assertNull(GuideCopy.todoHint(OnboardingStep.Done))
         assertEquals("Add one more small task and finish it.", GuideCopy.todoHint(OnboardingStep.CompleteTask, allTasksTicked = true))

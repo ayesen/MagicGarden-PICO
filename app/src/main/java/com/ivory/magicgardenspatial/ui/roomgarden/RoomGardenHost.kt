@@ -4,6 +4,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
 import com.ivory.magicgardenspatial.platform.SpatialApplication
 import com.pico.spatial.ui.platform.containers.LocalSpatialNavigator
+import androidx.lifecycle.findViewTreeLifecycleOwner
 import kotlinx.coroutines.launch
 
 /** The SDK Stage owns navigation; replacing a QA data/placement scene is not a space exit. */
@@ -24,5 +25,26 @@ internal fun RoomGardenHost() {
     val navigator=LocalSpatialNavigator.current
     val scope=rememberCoroutineScope()
     val exitGarden:()->Unit={scope.launch {placements.room.flush();exitRoomGarden(navigation,navigator)};Unit}
+    // Headset QA P0-1: the Stage is a second system task of this app. Left open after Home, the system app
+    // menu showed two "Magic Garden" entries (workspace window and an idle Stage). Leaving the app from the
+    // garden therefore returns it to the workspace, so only the main window remains. A system dialog only
+    // pauses the Stage (observed: permission request), and a sleeping headset is not a player exit.
+    val view=androidx.compose.ui.platform.LocalView.current
+    val context=LocalContext.current
+    DisposableEffect(view,navigation) {
+        val lifecycle=view.findViewTreeLifecycleOwner()?.lifecycle
+        val power=context.getSystemService(android.content.Context.POWER_SERVICE) as? android.os.PowerManager
+        val observer=androidx.lifecycle.LifecycleEventObserver { _,event ->
+            if(event==androidx.lifecycle.Lifecycle.Event.ON_STOP) {
+                val phase=navigation.state.value.phase;val awake=power?.isInteractive!=false
+                android.util.Log.i("MagicGardenRoom","STAGE_STOPPED phase=$phase awake=$awake closing=${phase==RoomGardenPhase.Garden && awake}")
+                if(phase==RoomGardenPhase.Garden && awake) {
+                    exitGarden()
+                }
+            }
+        }
+        lifecycle?.addObserver(observer)
+        onDispose { lifecycle?.removeObserver(observer) }
+    }
     key(placements.directory.canonicalPath) {RoomGardenScreen(placements,exitGarden)}
 }

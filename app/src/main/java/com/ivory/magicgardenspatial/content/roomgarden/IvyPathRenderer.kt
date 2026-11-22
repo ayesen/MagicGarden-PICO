@@ -66,6 +66,8 @@ internal class IvyPathRenderer(private val root:Entity, context:android.content.
     fun pickErase(ray:com.ivory.magicgardenspatial.domain.surface.SurfaceRay,walls:Map<String,IvyWall>)=
         IvyPersistenceErase.pick(ray,walls,stems.eraseCandidates())
     fun retract(id:Long,now:Long)=stems.retract(id,now)
+    fun rebind(id:Long,frame:IvyWall)=stems.rebind(id,frame)
+    internal fun wallIds()=stems.wallIds()
     private fun pose(entity:Entity,wall:IvyWall) {
         val p=wall.pose.position; val q=wall.pose.rotation
         entity.transform().setPosition(root.convertPositionFrom(Vector3(p.x,p.y,p.z),null))

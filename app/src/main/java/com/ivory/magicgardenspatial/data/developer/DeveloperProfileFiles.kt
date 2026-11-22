@@ -90,14 +90,21 @@ class DeveloperProfileFiles(val player:File,
         val (backup,bytes)=backup(source,action)
         val candidate=unique(profiles,"g-")
         for((name,data) in bytes) if(data!=null) durable(File(candidate,name),data)
+        // QA P2-6: the Full Space surface receipt follows the profile, except through "Reset Test Progress":
+        // a reset test profile has none, so the first Full Space placement runs again. Only this unpublished
+        // test generation is written; the Player's receipt and every placement file stay as they are.
+        if(action!=DeveloperAction.All) File(source,FULL_SURFACE).takeIf { it.isFile && it.length()<=1024 }?.let { durable(File(candidate,FULL_SURFACE),it.readBytes()) }
         val plan=DeveloperResetPlan.create(action,tasks,checkpoint,config)
         val taskRepo=FileTodoTaskRepository(File(candidate,"todo-tasks-v1.txt"))
         if(action==DeveloperAction.Tasks || action==DeveloperAction.All) {taskRepo.save(plan.tasks);taskRepo.save(plan.tasks)}
         else if(!File(candidate,"todo-tasks-v1.txt").exists()) taskRepo.save(plan.tasks)
         FileProgressionRepository(File(candidate,"progression-v1.bin"),config).save(plan.progression)
-        // A profile switch behaves like a timer restart: pause without issuing Stop/reward callbacks.
+        // A profile switch behaves like a timer restart (QA round 2, P1-B): an unfinished session is discarded
+        // without Stop/reward callbacks. "Reset Test Progress" clears every timer state of the new generation.
         val timer=FileTimerRepository(File(candidate,"pomodoro-timer-v1.txt"))
-        timer.load()?.takeIf {it.phase==TimerPhase.Running}?.let {timer.save(it.copy(phase=TimerPhase.Paused))}
+        val idle=com.ivory.magicgardenspatial.domain.timer.initialTimerSnapshot()
+        if(action==DeveloperAction.All) timer.save(idle)
+        else timer.load()?.takeIf {it.phase==TimerPhase.Running || it.phase==TimerPhase.Paused}?.let {timer.save(idle)}
         val loaded=taskRepo.load();check(!loaded.recoveryRequired && loaded.tasks.toSet()==plan.tasks.toSet())
         val restored=checkNotNull(FileProgressionRepository(File(candidate,"progression-v1.bin"),config).load())
         // Stage objects deliberately use reference identity; compare their serialized receipts instead.
@@ -136,6 +143,8 @@ class DeveloperProfileFiles(val player:File,
     }
     companion object {
         const val reserveBytes=64L*1024*1024
+        /** Same name as `FullSurfaceMarker.FILE`; kept here so the data layer does not depend on the UI layer. */
+        const val FULL_SURFACE="full-surface-placement-v1.properties"
         private val legacyNames=listOf("todo-tasks-v1.txt","todo-tasks-v1.txt.bak","progression-v1.bin","progression-v1.bin.schema1","pomodoro-timer-v1.txt")
         private val ivyNames=legacyNames+listOf(FileIvyRepository.NAME,FileIvyRepository.NAME+".bak")
         val names=ivyNames+FileOnboardingRepository.NAME

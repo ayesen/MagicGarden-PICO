@@ -154,16 +154,17 @@ class ProductivityRewardsTest {
         assertEquals(1, shared.state.value.bottle!!.energy)
     }
 
-    @Test fun restoredCompletedDoesNotReplayAndRestoredPausedCanEndOnce() {
+    /** QA round 2 (P1-B): a restored unfinished session is discarded and can never nourish. */
+    @Test fun restoredCompletedDoesNotReplayAndRestoredUnfinishedSessionNeverNourishes() {
         val shared = ledger(); val repo = TimerMemory()
         repo.value = TimerSnapshot(TimerPhase.Completed, 10_000L, 0L)
         val completed = PomodoroSession(repo, MonotonicClock { 0L }, rewards = shared)
         completed.snapshot(); completed.stop()
         assertEquals(0, shared.state.value.bottle!!.energy)
         repo.value = TimerSnapshot(TimerPhase.Running, 10_000L, 5_000L)
-        val paused = PomodoroSession(repo, MonotonicClock { 0L }, rewards = shared)
-        assertEquals(TimerPhase.Paused, paused.snapshot().phase)
-        paused.stop(); paused.stop()
-        assertEquals(1, shared.state.value.bottle!!.energy)
+        val discarded = PomodoroSession(repo, MonotonicClock { 0L }, rewards = shared)
+        assertEquals(TimerPhase.Idle, discarded.snapshot().phase)
+        discarded.stop(); discarded.stop()
+        assertEquals(0, shared.state.value.bottle!!.energy)
     }
 }

@@ -42,6 +42,38 @@ class DeveloperResetTest {
         assertEquals(com.ivory.magicgardenspatial.domain.onboarding.OnboardingFlags.Legacy,FileOnboardingRepository(File(dir,FileOnboardingRepository.NAME)).load())
     }
 
+    /** Headset QA P2-6: only "Reset Test Progress" of an isolated profile makes the Full Space placement run again. */
+    @Test fun resetTestProgressDropsTheFullSurfaceReceiptOfTheTestProfileOnly()=runBlocking {
+        val root=root()
+        File(root,DeveloperProfileFiles.FULL_SURFACE).writeText("version=1\nsettled=MAGIC_TREE,TOMATO_CLOCK,TODO_TREE\n")
+        assertEquals(com.ivory.magicgardenspatial.ui.roomgarden.FullSurfaceMarker.FILE,DeveloperProfileFiles.FULL_SURFACE)
+        val original=bytes(root);val o=owner(root)
+        assertTrue(o.services.value.fullSurface.unsettled().isEmpty())
+        act(o,DeveloperAction.CreateTest);assertTrue(o.services.value.fullSurface.unsettled().isEmpty())
+        act(o,DeveloperAction.Tasks);assertTrue(o.services.value.fullSurface.unsettled().isEmpty())
+        act(o,DeveloperAction.Rewards);assertTrue(o.services.value.fullSurface.unsettled().isEmpty())
+        act(o,DeveloperAction.All)
+        assertEquals(com.ivory.magicgardenspatial.ui.roomgarden.FullSurfaceMarker.Core,o.services.value.fullSurface.unsettled())
+        // A placement in the reset profile writes its own receipt; the Player's files are byte-identical.
+        assertTrue(o.services.value.fullSurface.settle(setOf(com.ivory.magicgardenspatial.domain.model.SpatialObjectType.MAGIC_TREE)))
+        assertEquals(original,bytes(root).filterKeys {it in original})
+        act(o,DeveloperAction.ReturnPlayer);assertTrue(o.services.value.fullSurface.unsettled().isEmpty())
+    }
+    /** Headset QA round 2 (P1-B): "Reset Test Progress" clears every timer state; other actions discard an unfinished session. */
+    @Test fun resetTestProgressClearsTimerStateAndProfileSwitchesDiscardUnfinishedSessions()=runBlocking {
+        val root=root();val original=bytes(root);val o=owner(root)
+        act(o,DeveloperAction.CreateTest)
+        fun timer()=FileTimerRepository(File(o.services.value.directory,"pomodoro-timer-v1.txt"))
+        timer().save(TimerSnapshot(TimerPhase.Completed,1_500_000L,0L,SessionType.Focus))
+        act(o,DeveloperAction.Tasks);assertEquals(TimerPhase.Completed,timer().load()!!.phase)
+        act(o,DeveloperAction.All);assertEquals(initialTimerSnapshot(),timer().load())
+        for(phase in listOf(TimerPhase.Running,TimerPhase.Paused)) {
+            timer().save(TimerSnapshot(phase,300_000L,1_234L,SessionType.ShortBreak))
+            act(o,DeveloperAction.Rewards);assertEquals(initialTimerSnapshot(),timer().load())
+            assertEquals(initialTimerSnapshot(),o.services.value.timer.state.value ?: initialTimerSnapshot())
+        }
+        assertEquals(original,bytes(root).filterKeys {it in original})
+    }
     @Test fun resetTasksKeepsGrantsAndBlocksRemovedTaskCallbacks()=runBlocking {
         val root=root();val original=bytes(root);val o=owner(root)
         act(o,DeveloperAction.CreateTest);val before=o.services.value

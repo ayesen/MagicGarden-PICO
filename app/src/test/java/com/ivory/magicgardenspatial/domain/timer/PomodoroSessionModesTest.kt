@@ -29,15 +29,25 @@ class PomodoroSessionModesTest {
     }
     @Test fun pausedAndCompletedChoicesCannotReplaceAnUnfinishedOrCompletedSession() {
         for(phase in listOf(TimerPhase.Paused,TimerPhase.Completed)) {
-            val saved=TimerSnapshot(phase,1500000,if(phase==TimerPhase.Completed) 0L else 12345L,SessionType.Focus)
-            val timer=PomodoroTimer(Clock(),restored=saved)
+            // Reached through commands: a restored unfinished session is discarded (QA round 2, P1-B).
+            val clock=Clock(); val timer=PomodoroTimer(clock)
+            timer.select(SessionType.Focus); timer.start()
+            clock.now+=if(phase==TimerPhase.Completed) 1500000L else 12345L
+            val saved=if(phase==TimerPhase.Completed) timer.snapshot() else timer.pause()
+            assertEquals(phase,saved.phase)
             assertEquals(saved,timer.select(SessionType.ShortBreak))
         }
     }
     @Test fun resetKeepsEveryModeAndRestoresFullDurationFromEveryPhase() {
         for(type in SessionType.values()) for(phase in TimerPhase.values()) {
-            val remaining=if(phase==TimerPhase.Completed) 0L else if(phase==TimerPhase.Idle) type.durationMillis else 1234L
-            val timer=PomodoroTimer(Clock(),restored=TimerSnapshot(phase,type.durationMillis,remaining,type))
+            // Every phase is reached through commands: a restored unfinished session is discarded (P1-B).
+            val clock=Clock(); val timer=PomodoroTimer(clock)
+            if(type!=SessionType.Focus) timer.showBreakOptions()
+            timer.select(type)
+            if(phase!=TimerPhase.Idle) { timer.start(); clock.now+=1234 }
+            if(phase==TimerPhase.Paused) timer.pause()
+            if(phase==TimerPhase.Completed) clock.now+=type.durationMillis
+            assertEquals(phase,timer.snapshot().phase)
             assertEquals(TimerSnapshot(TimerPhase.Idle,type.durationMillis,type.durationMillis,type),timer.reset())
         }
     }
@@ -66,13 +76,14 @@ class PomodoroSessionModesTest {
         assertNull(timer.back().sessionType)
         assertEquals(TimerPhase.Idle,timer.snapshot().phase)
     }
-    @Test fun restartPreservesModeDurationAndRemainingButDropsRunningAnchor() {
-        for(type in SessionType.values()) {
-            val saved=TimerSnapshot(TimerPhase.Running,type.durationMillis,12345,type)
+    /** QA round 2 (P1-B): every mode's unfinished session is discarded by a restart. */
+    @Test fun restartDiscardsAnUnfinishedSessionOfEveryMode() {
+        for(type in SessionType.values()) for(phase in listOf(TimerPhase.Running,TimerPhase.Paused)) {
+            val saved=TimerSnapshot(phase,type.durationMillis,12345,type)
             val clock=Clock(0); val timer=PomodoroTimer(clock,restored=saved)
-            assertEquals(saved.copy(phase=TimerPhase.Paused),timer.snapshot())
-            clock.now+=999999; assertEquals(12345L,timer.snapshot().remainingMillis)
-            timer.resume(); clock.now+=345; assertEquals(12000L,timer.snapshot().remainingMillis)
+            assertEquals(initialTimerSnapshot(),timer.snapshot())
+            clock.now+=999999; assertEquals(initialTimerSnapshot(),timer.snapshot())
+            assertNull(timer.resume().sessionType)
         }
     }
     @Test fun unselectedSessionCannotBeRunningPausedOrCompleted() {

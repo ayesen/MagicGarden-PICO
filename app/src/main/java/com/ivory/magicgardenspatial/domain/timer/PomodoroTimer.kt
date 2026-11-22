@@ -35,15 +35,23 @@ data class TimerSnapshot(val phase: TimerPhase, val durationMillis: Long, val re
     }
 }
 
+/** The state of a timer nobody has touched: idle on the mode selection page. */
+fun initialTimerSnapshot(config: PomodoroConfig = PomodoroConfig.Default) =
+    TimerSnapshot(TimerPhase.Idle, config.durationMillis, config.durationMillis, null)
+
+/** What a saved snapshot becomes when the process starts again (QA round 3): an unfinished session is discarded. */
+fun TimerSnapshot.afterRestart(config: PomodoroConfig = PomodoroConfig.Default) =
+    if (phase == TimerPhase.Running || phase == TimerPhase.Paused) initialTimerSnapshot(config) else this
+
 /** Single-owner, rendering-free state machine. Never persist or compare monotonic anchors across processes. */
 class PomodoroTimer(
     private val clock: MonotonicClock,
     private val config: PomodoroConfig = PomodoroConfig.Default,
     restored: TimerSnapshot? = null,
 ) {
-    private var value = restored?.let {
-        if (it.phase == TimerPhase.Running) it.copy(phase = TimerPhase.Paused) else it
-    } ?: TimerSnapshot(TimerPhase.Idle, config.durationMillis, config.durationMillis, null)
+    // QA round 3: a session does not survive the end of the process. A saved Running or Paused
+    // session is discarded (no completion, no nourishment) and the timer starts at its initial idle state.
+    private var value = restored?.afterRestart(config) ?: initialTimerSnapshot(config)
     private var anchorMillis = 0L
     private var anchorRemaining = value.remainingMillis
 

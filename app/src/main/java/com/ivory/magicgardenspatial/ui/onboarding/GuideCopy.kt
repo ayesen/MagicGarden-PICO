@@ -45,9 +45,6 @@ object GuideCopy {
             "It holds your tasks. Select the tree to open it.", GuideAction.None)
         OnboardingStep.AddTask -> GuideCard(step, "Add one small task",
             "Pick something you can finish right now.", GuideAction.None)
-        OnboardingStep.TakeItWithYou -> GuideCard(step, "Your trees travel with you",
-            if (space == GuideSpace.Shared) "They also live in your room. Press Enter Garden on the menu."
-            else "They also live in your workspace. Press Back to Workspace on the menu.", GuideAction.None)
         OnboardingStep.CompleteTask -> GuideCard(step, "Now do it",
             if (allTasksTicked) "Add one more small task and finish it."
             else "When it's done, tick the box. Finished tasks feed the Magic Tree.", GuideAction.None)
@@ -63,7 +60,7 @@ object GuideCopy {
             }, GuideAction.Done, "Done")
         // Generic for now: whether Full Space becomes a virtual garden is undecided, so no tool steps yet.
         OnboardingStep.DrawIvy -> if (space == GuideSpace.Shared)
-            GuideCard(step, "Magic Ivy is yours", "Draw magic vines in your garden. Press Enter Garden on the menu.", GuideAction.None)
+            GuideCard(step, "Magic Ivy is yours", "Draw magic vines on your walls. Press Enter Garden on the menu and allow spatial access when asked.", GuideAction.None)
         else GuideCard(step, "Magic Ivy is yours", "Draw magic vines in your garden. Try your first stroke.", GuideAction.GotIt, "Got it")
         OnboardingStep.Done -> null
     }
@@ -71,7 +68,7 @@ object GuideCopy {
     /** One line in the open To-Do panel's footer slot. */
     fun todoHint(step: OnboardingStep, allTasksTicked: Boolean = false): String? = when (step) {
         OnboardingStep.AddTask -> "Tap a suggestion, then Add task."
-        OnboardingStep.TakeItWithYou, OnboardingStep.CompleteTask ->
+        OnboardingStep.CompleteTask ->
             if (allTasksTicked) "Add one more small task and finish it." else "Tick the box when it's done."
         else -> null
     }

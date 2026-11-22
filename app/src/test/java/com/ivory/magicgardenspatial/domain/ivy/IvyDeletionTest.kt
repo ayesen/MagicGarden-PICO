@@ -194,7 +194,7 @@ class IvyDeletionTest {
         val o=DeveloperProfiles(dir,true,config(),activateTimers=false);o.perform(DeveloperAction.CreateTest,o.services.value.epoch)
         o.perform(DeveloperAction.All,o.services.value.epoch)
         val state=o.services.value.rewards.state.value
-        assertFalse(IvyCapacityPolicy.canPlant(state,true));assertTrue(IvyCapacityPolicy.canPlant(state,false))
+        assertFalse(IvyCapacityPolicy.canPlant(state)) // MVP B4: locked for every profile until the reward.
         assertEquals(2,IvyCapacityPolicy.resolve(state,true).limit)
     }}
     @Test fun failedEraseKeepsOtherWallBindingsButBlocksNewAdmissionAndReportsFailure()=runBlocking {fixture {dir ->

@@ -51,7 +51,7 @@ internal class RoomGardenScene(private val features: List<RoomGardenFeature> = e
     fun create(content: SpatialViewContent, controls: Entity, controlsScale: Float) {
         check(root==null) { "Room scene already created" }
         val owner=Entity().apply { setName("RoomGardenSessionRoot") }
-        root=owner; this.content=content
+        root=owner; this.content=content; current=this
         modeLease=modeOwner?.register(owner)
         liveRoots.incrementAndGet()
         try {
@@ -134,6 +134,54 @@ internal class RoomGardenScene(private val features: List<RoomGardenFeature> = e
             .setScaleVector(Vector3(scale,scale,scale))
         panel.enabled=visible && plant.root.enabled
     }
+    /**
+     * Headset QA round 2 (P0-A): in Plant/Erase mode the controller ray may only meet walls and UI. The core
+     * plants keep their models but stop being ray targets until the mode ends: the interactable is removed
+     * and the collider moves to an empty collision group. The collider component itself stays, because the
+     * SDK closes its shapes when the component is removed (seen on the emulator).
+     * Poses, panels' own state and saved data are untouched. Idempotent; called from the scene update.
+     */
+    private val parkedTargets=mutableMapOf<String,com.pico.spatial.core.ecs.simulation.CollisionFilter>()
+    fun setPainting(active:Boolean) {
+        if(modeLease?.registered==false) return
+        for(plant in plants.values) runCatching {
+            val parked=parkedTargets[plant.id]
+            if(active && parked==null) {
+                val collision=plant.root.components[com.pico.spatial.core.ecs.CollisionComponent::class.java] ?: return@runCatching
+                val filter=collision.collisionFilter
+                val none=com.pico.spatial.core.ecs.simulation.CollisionGroup(0u)
+                collision.collisionFilter=com.pico.spatial.core.ecs.simulation.CollisionFilter(none,none)
+                parkedTargets[plant.id]=filter
+                plant.root.components.remove(com.pico.spatial.core.ecs.InteractableComponent::class.java)
+                Log.i("MagicGardenRoom","PLANT_RAY_TARGET type=${plant.type} enabled=false reason=ivy_painting")
+            } else if(!active && parked!=null) {
+                plant.root.components[com.pico.spatial.core.ecs.CollisionComponent::class.java]?.collisionFilter=parked
+                plant.root.components.set(com.pico.spatial.core.ecs.InteractableComponent())
+                parkedTargets.remove(plant.id)
+                Log.i("MagicGardenRoom","PLANT_RAY_TARGET type=${plant.type} enabled=true")
+            }
+        }.onFailure { Log.e("MagicGardenRoom","PLANT_RAY_TARGET_FAILED type=${plant.type} painting=$active",it) }
+    }
+    /**
+     * Test/diagnostic: per plant, whether a physics ray through it meets its own collider right now
+     * (first value) and whether it is interactable (second value).
+     */
+    internal fun plantRayTargets():Map<SpatialObjectType,Pair<Boolean,Boolean>> {
+        val owner=root ?: return emptyMap()
+        val physics=owner.scene ?: return emptyMap()
+        return plants.values.associate { plant ->
+            val b=plant.visualBounds(owner)
+            val target=(plant as? MagicTreeInstance)?.anchors?.get("Hollow_Center")?.convertPositionTo(Vector3.ZERO,owner) ?: b.center
+            val hits=physics.rayCast(Vector3(target.x,target.y,target.z+1.5f),Vector3(0f,0f,-1f),3f,
+                com.pico.spatial.core.ecs.simulation.CollisionCastHitMode.ALL,
+                com.pico.spatial.core.ecs.simulation.CollisionGroup(),owner).results
+            plant.type to (hits.any { hit -> var node:Entity?=hit.entity;var found=false
+                while(node!=null) { if(node==plant.root) { found=true;break };node=node.getParent() };found } to
+                (plant.root.components[com.pico.spatial.core.ecs.InteractableComponent::class.java]!=null))
+        }
+    }
+    /** Test/diagnostic: plants whose ray targets are currently parked. */
+    internal fun parkedPlantTargets()=parkedTargets.keys.toSet()
     private fun panelHit(hit:Entity?):Boolean {
         var node=hit
         while(node!=null) { if(node in panels) return true; node=node.getParent() }
@@ -216,7 +264,8 @@ internal class RoomGardenScene(private val features: List<RoomGardenFeature> = e
             while(ancestor!=null && ancestor!==owner) ancestor=ancestor.getParent()
             if(ancestor!=null) panel.getParent()?.removeChild(panel)
         }
-        plants.clear(); panels.clear();activeMagicPanel=null
+        plants.clear(); panels.clear();activeMagicPanel=null;parkedTargets.clear()
+        if(current===this) current=null
         try { owner.destroy() }
         finally {
             livePlants.addAndGet(-count)
@@ -225,6 +274,8 @@ internal class RoomGardenScene(private val features: List<RoomGardenFeature> = e
     }
 
     companion object {
+        /** Test/diagnostic only: the scene of the current Stage session. */
+        internal var current:RoomGardenScene?=null; private set
         internal val liveRoots=AtomicInteger()
         internal val livePlants=AtomicInteger()
     }

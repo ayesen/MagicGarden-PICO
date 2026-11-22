@@ -20,7 +20,7 @@ class PomodoroRuntime(filesDir: File, private val config: PomodoroConfig = Pomod
     private var session: PomodoroSession? = null
     @Volatile private var retired=false
     private var polling=false
-    private val mutableState = MutableStateFlow<TimerSnapshot?>(initialSnapshot)
+    private val mutableState = MutableStateFlow<TimerSnapshot?>(initialSnapshot?.afterRestart(config))
     val state: StateFlow<TimerSnapshot?> = mutableState.asStateFlow()
     private val mutableError = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = mutableError.asStateFlow()
@@ -30,7 +30,7 @@ class PomodoroRuntime(filesDir: File, private val config: PomodoroConfig = Pomod
         polling=true
         scope.launch {
             while (isActive) {
-                try { execute { snapshot() } }
+                try { execute(tick=true) { snapshot() } }
                 catch (e: CancellationException) { throw e }
                 catch (e: Exception) {
                     if (mutableError.value == null) Log.e("MagicGardenTimer", "TIMER_UNAVAILABLE saved file preserved", e)
@@ -52,11 +52,11 @@ class PomodoroRuntime(filesDir: File, private val config: PomodoroConfig = Pomod
     suspend fun select(type: SessionType) = execute { select(type) }
     suspend fun showBreakOptions() = execute { showBreakOptions() }
     suspend fun back() = execute { back() }
-    private suspend fun execute(action: PomodoroSession.() -> TimerSnapshot): TimerSnapshot = withContext(Dispatchers.IO) {
+    private suspend fun execute(tick:Boolean=false, action: PomodoroSession.() -> TimerSnapshot): TimerSnapshot = withContext(Dispatchers.IO) {
         mutex.withLock {
             check(!retired && !readOnly) {"Inactive developer profile"}
             val owner = session ?: PomodoroSession(repository, MonotonicClock { SystemClock.elapsedRealtime() }, config, rewards)
-                .also { session = it; Log.i("MagicGardenTimer", "TIMER_READY phase=${it.snapshot().phase} remainingMs=${it.snapshot().remainingMillis}") }
+                .also { session = it; Log.i("MagicGardenTimer", "TIMER_READY phase=${it.peek().phase} remainingMs=${it.peek().remainingMillis} unfinishedSessionDiscarded=true") }
             action(owner).also { mutableState.value = it; mutableError.value = null }
         }
     }

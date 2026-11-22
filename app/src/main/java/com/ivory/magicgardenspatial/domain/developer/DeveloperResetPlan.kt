@@ -8,7 +8,7 @@ enum class DeveloperAction(val title:String,val affected:String) {
     ReturnPlayer("Return to protected player","Stop using the test profile; restore the original player data. No test backups are deleted."),
     Tasks("Reset Tasks","Clear test tasks/completions. Preserve nourishment, receipts, unlocks, capacity and reward-event tombstones."),
     Rewards("Reset Tutorial & Rewards","Reset test tutorial, nourishment, claims, unlocks and capacity. Keep tasks; previously rewarded/completed task IDs remain blocked."),
-    All("Reset Test Progress","Clear test tasks, all active/saved/unresolved Ivy, and reset progression to To-Do unlocked, Pomodoro/Ivy locked and nourishment 0/1. Old task/event IDs remain blocked."),
+    All("Reset Test Progress","Clear test tasks, all active/saved/unresolved Ivy, and reset progression to To-Do unlocked, Pomodoro/Ivy locked and nourishment 0/1. Full Space plants are placed on a surface again on the next garden entry. Old task/event IDs remain blocked."),
     RemoveIvy("Remove All Ivy","Immediately remove every active, saved and unresolved Ivy stroke from the CURRENT profile. Pending Ivy callbacks are invalidated. Tasks, rewards and placements are unchanged.");
     val resets get()=this in setOf(Tasks,Rewards,All)
     val clearsIvy get()=this==All || this==RemoveIvy

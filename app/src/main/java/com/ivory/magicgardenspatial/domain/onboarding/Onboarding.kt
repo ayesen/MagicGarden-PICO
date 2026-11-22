@@ -38,7 +38,12 @@ data class OnboardingFlags(
     }
 }
 
-enum class OnboardingStep { Welcome, GiftSeed, MeetTodo, AddTask, TakeItWithYou, CompleteTask, Claim, MeetPomodoro, WhatsNext, DrawIvy, Done }
+/**
+ * MVP B3: there is no "visit the other space" step. Testers were sent to the garden and then asked to finish
+ * a task, which read as two competing instructions; the garden is introduced after the task step
+ * (WhatsNext, DrawIvy). `otherSpaceSeen` is still recorded and only shortens the WhatsNext copy.
+ */
+enum class OnboardingStep { Welcome, GiftSeed, MeetTodo, AddTask, CompleteTask, Claim, MeetPomodoro, WhatsNext, DrawIvy, Done }
 
 /** Snapshot of the authoritative state the guide reads. It never writes any of it. */
 data class OnboardingFacts(
@@ -77,7 +82,6 @@ object OnboardingProjection {
         !facts.tasksReady -> OnboardingStep.Done
         facts.taskCount == 0 && !facts.todoPanelOpen -> OnboardingStep.MeetTodo
         facts.taskCount == 0 -> OnboardingStep.AddTask
-        !flags.otherSpaceSeen -> OnboardingStep.TakeItWithYou
         else -> OnboardingStep.CompleteTask
     }
 }

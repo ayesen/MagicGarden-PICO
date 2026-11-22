@@ -45,10 +45,16 @@ class SurfacePlacementControllerTest {
         val c=controller(); c.upsert(SurfaceFixtures.floor(y=0.01f))
         assertEquals(0.16f,c.confirm()!!.objectPose.transform.position.y,1e-6f)
     }
-    @Test fun releaseSnapsOnlyNearbyValidSupports() {
+    @Test fun releaseSnapsOnlyOntoValidSupportsBelow() {
         val c=controller()
         assertNotNull(c.snapReleased(plant.copy(transform=plant.transform.copy(position=PotVector(0f,0.2f,0f))),SurfaceFixtures.footprint))
-        assertNull(c.snapReleased(plant,SurfaceFixtures.footprint))
+        // MVP B2: from any height above the support, not only within 22 cm.
+        assertEquals(0.15f,c.snapReleased(plant.copy(transform=plant.transform.copy(position=PotVector(0f,1.6f,0f))),SurfaceFixtures.footprint)!!
+            .objectPose.transform.position.y,1e-6f)
+        // QA P1-5: beyond the floor mesh the plant still comes down to the detected floor level.
+        assertEquals(0.15f,c.snapReleased(plant,SurfaceFixtures.footprint)!!.objectPose.transform.position.y,1e-6f)
+        // Only a table is known and the plant is not over it: the release position is kept.
+        assertNull(c.snapReleased(plant,SurfaceFixtures.footprint,listOf(SurfaceFixtures.floor().copy(label="TABLE"))))
         c.tracking(false,"STOPPED")
         assertNull(c.snapReleased(plant,SurfaceFixtures.footprint))
     }

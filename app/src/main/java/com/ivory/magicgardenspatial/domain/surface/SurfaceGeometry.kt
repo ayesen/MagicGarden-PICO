@@ -55,8 +55,10 @@ object SurfaceGeometry {
     /** Sum clipped triangle coverage, not just corner inclusion or the plane AABB.
      * SDK plane meshes are non-overlapping triangulations; holes/concave boundaries stay unsupported.
      */
-    fun fits(surface:DetectedSurface,point:SurfacePoint,footprint:PlantFootprint):Boolean {
-        if(surface.kind()!=SurfaceKind.Support || !point.finite() || !footprint.valid()) return false
+    fun fits(surface:DetectedSurface,point:SurfacePoint,footprint:PlantFootprint,plantRest:Boolean=false):Boolean {
+        // plantRest (QA P1-5): core-plant placement also accepts a labelled table/floor a few degrees off level.
+        val support=if(plantRest) FullPlantPlacement.rests(surface) else surface.kind()==SurfaceKind.Support
+        if(!support || !point.finite() || !footprint.valid()) return false
         // A small margin keeps the visible pot away from uncertain detected edges.
         val x0=point.x+footprint.min.x-0.005f; val x1=point.x+footprint.max.x+0.005f
         val z0=point.z+footprint.min.z-0.005f; val z1=point.z+footprint.max.z+0.005f
@@ -86,8 +88,8 @@ object SurfaceGeometry {
         val area=(x1-x0).toDouble()*(z1-z0)
         return abs(covered-area)<=max(1e-7,area*0.0001)
     }
-    fun aligned(hit:SurfaceHit,footprint:PlantFootprint,scale:PotVector):PotTransform? {
-        if(!fits(hit.surface,hit.point,footprint)) return null
+    fun aligned(hit:SurfaceHit,footprint:PlantFootprint,scale:PotVector,plantRest:Boolean=false):PotTransform? {
+        if(!fits(hit.surface,hit.point,footprint,plantRest)) return null
         // Imported factories already own artwork orientation. Root stays gravity-upright.
         val triangle=hit.surface.triangles().first { (it[1]-it[0]).cross(it[2]-it[0]).length()>1e-6f }
         val normal=(triangle[1]-triangle[0]).cross(triangle[2]-triangle[0])

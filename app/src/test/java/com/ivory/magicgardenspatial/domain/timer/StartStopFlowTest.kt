@@ -19,13 +19,15 @@ class StartStopFlowTest {
         assertEquals(9000L,timer.snapshot().remainingMillis)
         timer.start(); assertEquals(9000L,timer.snapshot().remainingMillis)
     }
-    @Test fun recoveredSessionWaitsPausedAndExplicitStartContinuesRemaining() {
+    /** QA round 2 (P1-B): a recovered session is gone; the player chooses a mode again. */
+    @Test fun recoveredSessionIsDiscardedAndStartNeedsANewChoice() {
         var now=0L
         val saved=TimerSnapshot(TimerPhase.Running,1500000,12345)
         val timer=PomodoroTimer(MonotonicClock { now },restored=saved)
-        now+=999999; assertEquals(saved.copy(phase=TimerPhase.Paused),timer.snapshot())
-        assertEquals(12345L,timer.start().remainingMillis)
-        now+=345; assertEquals(12000L,timer.snapshot().remainingMillis)
+        now+=999999; assertEquals(initialTimerSnapshot(),timer.snapshot())
+        assertEquals(TimerPhase.Idle,timer.start().phase)
+        timer.select(SessionType.Focus); assertEquals(1500000L,timer.start().remainingMillis)
+        now+=1000; assertEquals(1499000L,timer.snapshot().remainingMillis)
     }
     @Test fun completionNeverRestartsWithoutAnExplicitAction() {
         var now=0L; val timer=PomodoroTimer(MonotonicClock { now },PomodoroConfig.TenSecondTest)

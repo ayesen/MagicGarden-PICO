@@ -2,6 +2,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
+    <!-- Spatial SDK 6.2: plane detection (plant surfaces, Ivy walls) needs the user's consent. -->
+    <uses-permission android:name="com.picovr.permission.SPATIAL_DATA" />
+
     <application
         android:name=".platform.SpatialApplication"
         android:dataExtractionRules="@xml/data_extraction_rules"

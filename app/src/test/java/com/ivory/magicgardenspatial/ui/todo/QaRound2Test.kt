@@ -88,8 +88,10 @@ class QaRound2Test {
         assertEquals(GuideAction.None, shared.action); assertTrue(shared.body.contains("Enter Garden"))
         val full = GuideCopy.card(OnboardingStep.DrawIvy, GuideSpace.Full)!!
         assertEquals(GuideAction.GotIt, full.action); assertFalse(full.body.contains("Enter Garden"))
+        // MVP B1: the card that sends the player into the garden says the app will ask for spatial access.
+        assertTrue(shared.body.contains("spatial access"))
         for (card in listOf(shared, full)) {
-            assertTrue(card.body.startsWith("Draw magic vines in your garden."))
+            assertTrue(card.body.startsWith("Draw magic vines"))
             assertTrue(card.title.length <= GuideCopy.MAX_TITLE && card.body.length <= GuideCopy.MAX_BODY)
         }
     }

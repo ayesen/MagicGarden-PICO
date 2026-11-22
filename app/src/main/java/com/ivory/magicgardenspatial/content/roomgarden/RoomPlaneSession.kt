@@ -43,6 +43,9 @@ internal class RoomPlaneSession(private val placement:SurfacePlacementController
     private val visuals=linkedMapOf<String,Visual>()
     // Detected geometry is authoritative; hidden diagnostic meshes must not gate Ivy localization.
     private val sensedWalls=linkedMapOf<String,IvyWall>()
+    // MVP B2: support planes (floor, tables) as Stage-space data, available before their deferred native meshes.
+    private val sensedSupports=linkedMapOf<String,DetectedSurface>()
+    fun supportGeometry():List<DetectedSurface> = sensedSupports.values.toList()
     private val pendingNative=linkedMapOf<String,Pair<PlaneAnchor,Boolean>>()
     private var nativeDrain:Job?=null
     private var flushingNative=false
@@ -224,11 +227,70 @@ internal class RoomPlaneSession(private val placement:SurfacePlacementController
         // RoomGardenSessionRoot is an identity Stage root; these are the same raw local triangles/Stage pose.
         val local=DetectedSurface(id,anchor.vertices.map {SurfacePoint(it.x,it.y,it.z)},anchor.indices.toList(),orientation,anchor.semantics.name)
         val wall=IvyWall(id,local,IvyWallPose(SurfacePoint(p.x,p.y,p.z),PotRotation(q.x,q.y,q.z,q.w)))
+        // QA2 P0-A: while painting, a known wall keeps its estimate through minor refinements, and the wall of
+        // a stroke in progress is never changed. The newest skipped update is applied when painting ends, when
+        // the stroke is committed, or as soon as an update is not minor.
+        if(IvyWallSteadiness.keep(ivyPlanting,heldWall,sensedWalls[id],wall)) {
+            steadied[id]=anchor to initialLoad;steadiedUpdates++
+            val now=android.os.SystemClock.uptimeMillis()
+            if(now-steadiedLogged>=5_000) {
+                Log.i(TAG,"IVY_WALL_STEADY kept=${steadied.keys} held=$heldWall skippedUpdates=$steadiedUpdates reason=${if(id==heldWall) "stroke_in_progress" else "minor_refinement"}")
+                steadiedLogged=now;steadiedUpdates=0
+            }
+            return
+        }
+        steadied.remove(id)
         if(wall.valid) sensedWalls[id]=wall else sensedWalls.remove(id)
+        val stage=local.copy(vertices=anchor.vertices.map { val v=p+q.rotateVector(it);SurfacePoint(v.x,v.y,v.z) })
+        // QA P1-5: plant rest planes include a labelled table or floor a few degrees off level.
+        if(com.ivory.magicgardenspatial.domain.surface.FullPlantPlacement.rests(stage)) sensedSupports[id]=stage else sensedSupports.remove(id)
         IvyRestoreTrace.mark("PLANE_DATA","id=$id walls=${sensedWalls.size}")
         if(placement.state.value.debug || placement.state.value.plant!=null || (ivyPlanting && wall.valid)) {
             pendingNative.remove(id);accept(anchor,initialLoad)
         } else {pendingNative[id]=anchor to initialLoad;scheduleNative()}
+    }
+    // QA round 2 (P1-C): while a core plant is dragged every plane it can be dropped on is shown. Visual only:
+    // no collider, so the overlay never takes the ray or the drag. One mesh and one material per plane.
+    private val highlights=linkedMapOf<String,Pair<DetectedSurface,ModelEntity>>()
+    fun highlightSupports(active:Boolean) {
+        val parent=root ?: return
+        if(!active) { highlights.values.forEach { if(it.second.enabled) it.second.enabled=false };return }
+        (highlights.keys-sensedSupports.keys).toList().forEach { highlights.remove(it)?.second?.destroy() }
+        var built=0
+        for((id,surface) in sensedSupports) {
+            val existing=highlights[id]
+            if(existing?.first==surface) { existing.second.enabled=true;continue }
+            if(built>=MAX_HIGHLIGHTS_PER_DRAG || highlights.size>=MAX_HIGHLIGHTS) { existing?.second?.enabled=true;continue }
+            runCatching {
+                val mesh=PlaneMeshGeometry.create(surface.vertices.map { Vector3(it.x,it.y+HIGHLIGHT_LIFT,it.z) },surface.indices,"SupportHighlight_$id")
+                val material=UnlitMaterial.create(com.pico.spatial.core.ecs.resource.BlendingMode.TRANSPARENT).apply {
+                    setBaseColor(Color4(0.35f,1f,0.55f,1f));setOpacity(0.24f)
+                    setCullingMode(MaterialCullingMode.NONE);setDepthTest(true);setDepthWrite(false)
+                }
+                val entity=ModelEntity(mesh,material).also { it.setName("SupportHighlight_$id");parent.addChild(it) }
+                existing?.second?.destroy()
+                highlights[id]=surface to entity;built++
+            }.onFailure { Log.e(TAG,"SUPPORT_HIGHLIGHT_FAILED id=$id",it) }
+        }
+        Log.i(TAG,"SUPPORT_HIGHLIGHT shown=${highlights.count { it.value.second.enabled }} supports=${sensedSupports.size} built=$built labels=${sensedSupports.values.map { it.label }}")
+    }
+    internal fun highlightedSupports()=highlights.filter { it.value.second.enabled }.keys.toSet()
+    private var heldWall:String?=null
+    private val steadied=linkedMapOf<String,Pair<PlaneAnchor,Boolean>>()
+    private var steadiedUpdates=0
+    private var steadiedLogged=0L
+    /** QA2 P0-A: the wall of the stroke in progress (or waiting to be committed); null releases it. */
+    fun holdWall(id:String?) {
+        if(id==heldWall) return
+        val released=heldWall;heldWall=id
+        Log.i(TAG,"IVY_WALL_HOLD wall=$id released=$released")
+        // The released wall takes its newest estimate now, unless that is only a minor refinement.
+        if(released!=null) steadied.remove(released)?.let { runCatching { enqueue(it.first,it.second) }.onFailure { e -> Log.e(TAG,"PLANE_EVENT_FAILED event=steadied",e) } }
+    }
+    private fun releaseSteadied() {
+        heldWall=null
+        val pending=steadied.values.toList();steadied.clear()
+        pending.forEach { runCatching { enqueue(it.first,it.second) }.onFailure { e -> Log.e(TAG,"PLANE_EVENT_FAILED event=steadied",e) } }
     }
     private fun scheduleNative() {
         if(nativeDrain?.isActive==true || pendingNative.isEmpty() || root==null) return
@@ -354,7 +416,7 @@ internal class RoomPlaneSession(private val placement:SurfacePlacementController
         }
     }
     private fun remove(id:String) {
-        sensedWalls.remove(id);pendingNative.remove(id)
+        sensedWalls.remove(id);sensedSupports.remove(id);pendingNative.remove(id);steadied.remove(id)
         visuals.remove(id)?.owner?.destroy(); placement.remove(id)
         Log.i(TAG,"PLANE_REMOVED id=$id")
     }
@@ -387,7 +449,7 @@ internal class RoomPlaneSession(private val placement:SurfacePlacementController
     fun wallCount()=sensedWalls.size
     fun drawingMode(enabled:Boolean) {
         ivyPlanting=enabled
-        if(enabled) flushNative(wallsOnly=true) else scheduleNative()
+        if(enabled) flushNative(wallsOnly=true) else {releaseSteadied();scheduleNative()}
         render(placement.state.value)
     }
     private fun updateWallCollision(visual:Visual) {
@@ -445,8 +507,9 @@ internal class RoomPlaneSession(private val placement:SurfacePlacementController
         preview?.enabled=true
     }
     private fun clearVisuals() {
-        nativeDrain?.cancel();nativeDrain=null;pendingNative.clear();sensedWalls.clear()
+        nativeDrain?.cancel();nativeDrain=null;pendingNative.clear();sensedWalls.clear();sensedSupports.clear();steadied.clear();heldWall=null
         visuals.values.forEach { it.owner.destroy() }; visuals.clear(); preview?.enabled=false
+        highlights.values.forEach { it.second.destroy() };highlights.clear()
     }
     fun stop() {
         diagnosticSummary("STOP_BEFORE_CLEAR")
@@ -465,6 +528,9 @@ internal class RoomPlaneSession(private val placement:SurfacePlacementController
     companion object {
         const val TAG="MagicGardenSurface"
         internal const val MAX_NATIVE_DEFERRAL_MS=12_000L
+        internal const val MAX_HIGHLIGHTS=16
+        internal const val MAX_HIGHLIGHTS_PER_DRAG=16
+        internal const val HIGHLIGHT_LIFT=0.004f
         internal val liveSubscriptions=AtomicInteger()
     }
 }

@@ -16,6 +16,12 @@ import kotlinx.coroutines.sync.withLock
 class GardenDataServices(val id:String,val directory:File,val rewards:ProductivityRewards,
     val tasks:TodoTaskStore,val timer:PomodoroRuntime,val blocked:String?=null) {
     val epoch=UUID.randomUUID().toString()
+    /**
+     * MVP B2 receipt: which Full Space core plants were already set on a surface or placed by the player.
+     * Profile-owned (QA P2-6): the Player's file is in the Player directory as before; an isolated test
+     * generation has its own, and "Reset Test Progress" starts a generation without one.
+     */
+    val fullSurface=com.ivory.magicgardenspatial.ui.roomgarden.FullSurfaceMarker(File(directory,com.ivory.magicgardenspatial.ui.roomgarden.FullSurfaceMarker.FILE))
     val ivy=com.ivory.magicgardenspatial.domain.ivy.IvyStrokeStore(FileIvyRepository(File(directory,FileIvyRepository.NAME)),blocked!=null)
     /** 5B guide state. Presentation only; classified once from existing play evidence when the file is missing. */
     val onboarding=com.ivory.magicgardenspatial.domain.onboarding.OnboardingStore(

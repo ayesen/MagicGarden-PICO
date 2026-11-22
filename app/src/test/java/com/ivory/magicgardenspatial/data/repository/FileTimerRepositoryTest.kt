@@ -23,12 +23,14 @@ class FileTimerRepositoryTest {
         assertEquals("existing pot data",pots.readText()); assertEquals("existing clock data",clock.readText())
         assertFalse(java.io.File(dir,"pomodoro-timer-v1.txt.tmp").exists())
     }
-    @Test fun processRestartIsPausedAtLastCheckpointAndStaysPausedAcrossAnotherRestart() = inDirectory { dir ->
+    /** QA round 2 (P1-B): the unfinished session is discarded by the restart, and stays discarded. */
+    @Test fun processRestartDiscardsTheUnfinishedSessionAndStaysIdleAcrossAnotherRestart() = inDirectory { dir ->
         val file=java.io.File(dir,"timer"); val c=Clock()
         val session=PomodoroSession(FileTimerRepository(file),c,PomodoroConfig.TenSecondTest)
         session.select(SessionType.Focus); session.start(); c.now+=3250; session.snapshot()
         val restored=PomodoroSession(FileTimerRepository(file),Clock(0))
-        assertEquals(TimerSnapshot(TimerPhase.Paused,10000,6750),restored.snapshot())
+        assertEquals(initialTimerSnapshot(),restored.snapshot())
+        assertEquals(initialTimerSnapshot(),FileTimerRepository(file).load())
         assertEquals(restored.snapshot(),PomodoroSession(FileTimerRepository(file),Clock(999999)).snapshot())
     }
     @Test fun commandsAndCompletionPersistImmediately() = inDirectory { dir ->

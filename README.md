@@ -1,10 +1,11 @@
-# Magic Garden - V4 source snapshot
+# Magic Garden - 1.0.0 source snapshot
 
-**This repository is a source-only snapshot for review.** It matches the V4
-submission build, development commit `751bde3` (November 17, 2026), which
-replaces the earlier `25e61fd` snapshot. It is not
-the development repository: it has no development history, internal notes or
-build outputs. Confidential - PICO NDA; no open-source license is granted.
+**This repository is a source-only snapshot for review.** Tag `v1.0.0` matches
+the store-ready MVP build 1.0.0 (version code 2), development tag `v1.0.0`,
+commit `a2b166c` (November 21, 2026). It replaces the earlier V4 snapshot
+(`751bde3`). It is not the development repository: it has no development
+history, internal notes or build outputs. Confidential - PICO NDA; no
+open-source license is granted.
 
 ## What Magic Garden is
 
@@ -15,7 +16,25 @@ grows seeds that unlock new things for your garden, including Ivy you draw on
 your walls. It runs as a Shared Space volume (the workspace) and as a Full
 Space room garden, with the same tasks, timer and progress in both.
 
-## Main features in V4
+## New in 1.0.0
+
+- **PICO Spatial SDK 6.2.8** (was 6.1.9).
+- **Room-aware placement.** The app asks for spatial data access. On the
+  first visit to the garden each plant is set on a detected surface in front
+  of the player (desk or floor). While a plant is dragged, the surfaces it
+  can stand on are highlighted, and it lands on the surface under the
+  release point.
+- **Ivy on a real headset.** Strokes stay continuous while the headset
+  refines its wall estimate, plants no longer catch the painting ray, the
+  toolbar stays in reach in front of walls, and A or X leaves the mode.
+  Plant Ivy is locked until the Magic Ivy reward is claimed.
+- **Timer.** A session keeps counting while the app is minimised or in the
+  background and completes once. Only closing the app discards an unfinished
+  session.
+- **Release build.** Signed release variant without the developer panel.
+  The guide no longer asks the player to visit the other space.
+
+## Main features
 
 - **Three plants.** Magic Tree (progress and rewards), To-Do Tree (task
   list) and Pomodoro Plant (25-minute focus timer). Each plant can be moved
@@ -52,15 +71,15 @@ Space room garden, with the same tasks, timer and progress in both.
 - **Name and icon.** The app is called "Magic Garden" and has its own layered
   launcher icon.
 
-Known limits: everything was developed and checked in the PICO Emulator
-6.1.0. Ivy drawing and performance are not yet verified on a physical
-headset. The first-launch guide and popup text and icons are first drafts.
-This is a debug build with a developer (DEV) panel.
+Known limits: the Ivy, placement and release-build checks on a physical
+headset were manual runs by the developer; automated native tests run in the
+PICO Emulator. The first-launch guide and popup text and icons are first
+drafts. The timer panel title still says "Pomodoro Potato Plant".
 
 ## Build
 
 Requirements: JDK 21, Android SDK with API 35, and access to the PICO Spatial
-SDK dependencies (BOM 6.1.9; resolved by Gradle, not checked in). The project
+SDK dependencies (BOM 6.2.8; resolved by Gradle, not checked in). The project
 uses Gradle 8.13, Android Gradle Plugin 8.13.2 and Kotlin 2.1.20 through the
 included wrapper.
 
@@ -68,13 +87,21 @@ Set `ANDROID_HOME`, or create an ignored `local.properties` with `sdk.dir`
 for your machine, then run from the repository root:
 
 ```
-gradlew.bat assembleDebug
+gradlew.bat assembleDebug assembleRelease
 gradlew.bat :app:testDebugUnitTest
 ```
 
-The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`.
-Package `com.ivory.magicgardenspatial`, version 1.0 (code 1), minimum and
-target API 35, ABI arm64-v8a.
+The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`. The
+debug variant contains the developer (DEV) panel; the release variant does
+not. Package `com.ivory.magicgardenspatial`, version 1.0.0 (code 2), minimum
+and target API 35, ABI arm64-v8a.
+
+Release signing: the release variant is signed only when the four Gradle
+properties `MAGIC_GARDEN_RELEASE_STORE_FILE`, `MAGIC_GARDEN_RELEASE_STORE_PASSWORD`,
+`MAGIC_GARDEN_RELEASE_KEY_ALIAS` and `MAGIC_GARDEN_RELEASE_KEY_PASSWORD` are set
+in the user-level Gradle properties. Without them the build writes
+`app/build/outputs/apk/release/app-release-unsigned.apk`. No keystore or
+password is part of this repository.
 
 ## Install
 
@@ -86,16 +113,16 @@ adb -s <DEVICE_SERIAL> install -r app/build/outputs/apk/debug/app-debug.apk
 adb -s <DEVICE_SERIAL> shell am start -n com.ivory.magicgardenspatial/.platform.LaunchActivity
 ```
 
-Ivy needs controllers and a completed room setup with at least one detected
-wall, and must first be unlocked at the Magic Tree.
+Ivy needs controllers, spatial data access and a completed room setup with at
+least one detected wall, and must first be unlocked at the Magic Tree.
 
 ## What this snapshot contains and leaves out
 
 Contains: application source, JVM and instrumented test source, build
 configuration, the Gradle wrapper and the project's own models, textures and
-icon artwork, all taken from development commit `751bde3`.
+icon artwork, all taken from development commit `a2b166c`.
 
-Left out, the same categories as the first snapshot in this repository:
+Left out, the same categories as the earlier snapshots in this repository:
 
 - development notes, handoff documents, agent/tool guidance and asset scripts;
 - SDK template leftovers (example tests, a sample model, the unused template
@@ -106,6 +133,8 @@ Left out, the same categories as the first snapshot in this repository:
   archives.
 
 Because of these omissions, an APK built from this snapshot will not be
-byte-identical to the submitted APK. The submitted APK was built from the
-full development tree at `751bde3`. This snapshot was not built separately
-before publishing.
+byte-identical to the submitted APK. The submitted APK
+(SHA-256 `d45d052f8227ae9765091c540fe281be30b4cb6ea721eedc47c1ccf9a4f5d1b3`)
+was built from the full development tree at `a2b166c` and signed with the
+developer's release key. This snapshot was built before publishing:
+`assembleDebug`, `assembleRelease` and `:app:testDebugUnitTest` (622 tests) passed.

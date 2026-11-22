@@ -191,7 +191,7 @@ class RewardDeliveryTest {
         assertEquals(OnboardingStep.GiftSeed, OnboardingProjection.step(OnboardingFlags.Fresh.copy(welcomeSeen = true),
             OnboardingFacts(false, false, 0, 0, false)))
         // A restarted guide on a profile that already has its tree does not get stuck on the gift card.
-        assertEquals(OnboardingStep.TakeItWithYou, OnboardingProjection.step(OnboardingFlags.Fresh.copy(welcomeSeen = true),
+        assertEquals(OnboardingStep.CompleteTask, OnboardingProjection.step(OnboardingFlags.Fresh.copy(welcomeSeen = true),
             OnboardingFacts(false, false, 1, 1, false, giftPending = false)))
     }
 

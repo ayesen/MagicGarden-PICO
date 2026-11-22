@@ -87,6 +87,14 @@ internal fun RoomGardenScreen(placements:com.ivory.magicgardenspatial.platform.P
     val ivyState by ivy.state.collectAsState()
     LaunchedEffect(surfaceState.debug) { ivy.setGuideOverlay(surfaceState.debug) }
     val scene=remember { RoomGardenScene(listOf(planeSession,ivy),pomodoroUnlocked,modeOwner) }
+    // MVP B1: spatial data access. A refusal is a normal state. The SDK-owned Stage activity gives the app no
+    // permission callback, so the result is polled.
+    var spatialAccess by remember { mutableStateOf(com.ivory.magicgardenspatial.platform.SpatialDataAccess.granted(context)) }
+    // MVP B2: one-time surface placement of the core plants, from one head pose sampled at entry.
+    // QA P2-6: the receipt belongs to the profile, so a reset isolated test profile is placed again.
+    val settler=remember(scene,layoutStore,magicStore,services.epoch) { FullPlantSettler(scene,layoutStore,magicStore,services.fullSurface) }
+    val currentSettler by rememberUpdatedState(settler)
+    val playerFrame=remember { CompletableDeferred<com.ivory.magicgardenspatial.domain.surface.PlayerFrame>() }
     val menuPose by application.roomMenuPlacement.state.collectAsState()
     val treePose by application.roomTreePlacement.state.collectAsState()
     LaunchedEffect(application) {application.roomMenuPlacement.initialize();application.roomTreePlacement.initialize()}
@@ -96,10 +104,19 @@ internal fun RoomGardenScreen(placements:com.ivory.magicgardenspatial.platform.P
         "RoomTreeTitleGrab",.40f,.14f-.036f,.038f,application.roomTreePlacement::enqueue)}
     SideEffect {scene.setPomodoroAvailable(pomodoroUnlocked);scene.setTodoAvailable(todoAvailable)}
     val snapRelease=remember { java.util.concurrent.atomic.AtomicBoolean(false) }
+    val releaseScope=rememberCoroutineScope()
     val drag=remember(scene,layoutStore) { PotDragHandler(scene,select={},changed={ snapshot ->
-        val snapped=if(snapRelease.get()) scene.footprint(snapshot.id)?.let { placement.snapReleased(snapshot,it) } else null
+        planeSession.highlightSupports(false) // QA2 P1-C: every release path ends the surface highlight.
+        val supports=planeSession.supportGeometry()
+        val snapped=if(snapRelease.get()) scene.footprint(snapshot.id)?.let { placement.snapReleased(snapshot,it,supports) } else null
         val pose=snapped?.objectPose ?: snapshot
         scene.place(pose)
+        android.util.Log.i("MagicGardenRoom","FULL_PLANT_RELEASED type=${pose.type} snapped=${snapped!=null} surface=${snapped?.detectedPlaneId} " +
+            "from=${snapshot.transform.position} position=${pose.transform.position} supports=${supports.map { it.label+"@"+"%.2f".format(it.vertices.map { v -> v.y }.average()) }}")
+        // The player placed it with the room known: the one-time surface placement never moves this plant again.
+        // A release while no surface is known (spatial access refused) is not a surface choice; the plant is
+        // still set on a surface once when planes arrive (QA: plants dragged during refusal stayed floating).
+        if(snapRelease.get() && supports.isNotEmpty()) releaseScope.launch { currentSettler.moved(pose.type) }
         if(pose.type==SpatialObjectType.MAGIC_TREE) magicStore.enqueue(pose.transform)
         else layoutStore.enqueue(pose)
     }) }
@@ -120,8 +137,16 @@ internal fun RoomGardenScreen(placements:com.ivory.magicgardenspatial.platform.P
     val comfortApplied=remember { booleanArrayOf(false,false) } // [toolbar, menu]
     LaunchedEffect(sceneReady) {
         if(!sceneReady) return@LaunchedEffect
-        val world=com.ivory.magicgardenspatial.content.roomgarden.FullEyeHeight.sample()
-        val local=world?.let(scene::stageLocal)?.y
+        val sampled=com.ivory.magicgardenspatial.content.roomgarden.FullEyeHeight.samplePose()
+        val world=sampled?.first
+        val head=world?.let(scene::stageLocal)
+        val tip=sampled?.let { scene.stageLocal(it.first+it.second) }
+        val local=head?.y
+        playerFrame.complete(if(head!=null && tip!=null) com.ivory.magicgardenspatial.domain.surface.PlayerFrame(
+            com.ivory.magicgardenspatial.domain.surface.SurfacePoint(head.x,head.y,head.z),
+            com.ivory.magicgardenspatial.domain.surface.SurfacePoint(tip.x-head.x,tip.y-head.y,tip.z-head.z))
+            else com.ivory.magicgardenspatial.domain.surface.PlayerFrame(com.ivory.magicgardenspatial.domain.surface.SurfacePoint(
+                0f,com.ivory.magicgardenspatial.domain.model.UiComfortDefaults.NominalEyeHeight,0f)))
         val valid=com.ivory.magicgardenspatial.domain.model.UiComfortDefaults.measured(local)
         android.util.Log.i("MagicGardenRoom","FULL_UI_HEIGHT world=$world stageLocalY=$local source=${if(valid) "measured" else "nominal"} " +
             "eye=${com.ivory.magicgardenspatial.domain.model.UiComfortDefaults.eyeHeight(local)} " +
@@ -129,6 +154,28 @@ internal fun RoomGardenScreen(placements:com.ivory.magicgardenspatial.platform.P
             "toolbarBottom=${com.ivory.magicgardenspatial.domain.model.UiComfortDefaults.fullToolbarBottom(local)}")
         if(valid) comfortEye=local
     }
+    // Headset QA P0-2: in Plant/Erase mode the walls are ray targets, so a toolbar behind a real wall cannot
+    // be pointed at. On entering either mode the toolbar is pulled in front of the detected walls and stays
+    // there for this Stage session. The toolbar pose is not saved; no plant and no saved panel moves.
+    var toolbarReach by remember { mutableStateOf<com.pico.spatial.core.math.Vector3?>(null) }
+    LaunchedEffect(ivyState.editing,sceneReady) {
+        if(!ivyState.editing || !sceneReady) return@LaunchedEffect
+        val defaults=com.ivory.magicgardenspatial.domain.model.UiComfortDefaults
+        val base=toolbarReach ?: com.pico.spatial.core.math.Vector3(-0.8f,defaults.fullToolbarBottom(comfortEye),-1.65f)
+        suspend fun place(head:com.ivory.magicgardenspatial.domain.surface.SurfacePoint,source:String) {
+            val centre=com.ivory.magicgardenspatial.domain.surface.SurfacePoint(base.x,base.y+0.07f,base.z)
+            val reach=com.ivory.magicgardenspatial.domain.ivy.FullUiReach.reachable(head,centre,planeSession.wallGeometry().values,halfWidth=0.32f)
+            val moved=reach!=centre
+            android.util.Log.i("MagicGardenRoom","IVY_TOOLBAR_REACH source=$source head=$head from=$centre to=$reach moved=$moved walls=${planeSession.wallGeometry().size}")
+            if(moved) toolbarReach=com.pico.spatial.core.math.Vector3(reach.x,reach.y-0.07f,reach.z)
+        }
+        // First with the entry head position (immediate), then with a fresh sample (the player may have moved).
+        withTimeoutOrNull(100) { playerFrame.await() }?.let { place(it.head,"entry") }
+        com.ivory.magicgardenspatial.content.roomgarden.FullEyeHeight.sample()?.let(scene::stageLocal)?.let {
+            place(com.ivory.magicgardenspatial.domain.surface.SurfacePoint(it.x,it.y,it.z),"sampled")
+        }
+    }
+    val toolbarApplied=remember { arrayOfNulls<com.pico.spatial.core.math.Vector3>(1) }
     // Reward popup (Full): about 1 m in front of the player at eye height, from one bounded head sample taken
     // while the seed celebration plays. Fallback: straight ahead of the entry pose at the comfort eye height.
     // Chosen once per popup; the popup never follows the head.
@@ -175,6 +222,15 @@ internal fun RoomGardenScreen(placements:com.ivory.magicgardenspatial.platform.P
         if(!sceneReady || layoutState.layout==null || !visibility.full) return@LaunchedEffect
         // A prior Stage may have queued its final release during lifecycle disposal.
         layoutStore.flush()
+        // MVP B2: plants without a surface receipt get their pose before the models load. With spatial data
+        // allowed, wait briefly for the first support planes; otherwise the comfort pose is used (B1).
+        if(settler.pending()) {
+            val frame=withTimeoutOrNull(2_500) { playerFrame.await() }
+            if(frame!=null) {
+                val supports=if(spatialAccess) withTimeoutOrNull(3_500) { stableSupports(planeSession::supportGeometry) } else null
+                settler.run(frame,supports.orEmpty(),null)
+            }
+        }
         val layout=layoutStore.state.value.layout ?: return@LaunchedEffect
         val job=currentCoroutineContext().job
         loadingJob.set(job)
@@ -224,6 +280,33 @@ internal fun RoomGardenScreen(placements:com.ivory.magicgardenspatial.platform.P
     // Performance B2: data-only plane tracking starts with the Full scene. Optional native plane
     // meshes are deferred (deferOptionalNative) so they do not compete with plants or restored Ivy.
     LaunchedEffect(sceneReady) { if(sceneReady) planeSession.start() }
+    // MVP B1: ask once per app start on Full entry; Plant Ivy asks again. Tracking restarts when access arrives.
+    LaunchedEffect(sceneReady,visibility.full) {
+        if(!sceneReady || !visibility.full) return@LaunchedEffect
+        val access=com.ivory.magicgardenspatial.platform.SpatialDataAccess
+        if(!access.granted(context) && access.asked.compareAndSet(false,true)) access.request(context)
+        while(true) {
+            val now=access.granted(context)
+            if(now!=spatialAccess) {
+                android.util.Log.i("MagicGardenRoom","SPATIAL_ACCESS granted=$now")
+                spatialAccess=now
+                if(now) { planeSession.stop(); planeSession.start() }
+            }
+            if(now) break
+            delay(500)
+        }
+    }
+    // MVP B2: support planes can arrive after the plants (permission dialog, slow tracking). Place once then.
+    LaunchedEffect(loaded,magicLoaded,spatialAccess,visibility.full,settler) {
+        if(!loaded || !visibility.full) return@LaunchedEffect
+        val frame=playerFrame.await()
+        repeat(40) {
+            if(!settler.pending()) return@LaunchedEffect
+            val supports=withTimeoutOrNull(4_000) { stableSupports(planeSession::supportGeometry) }
+            if(supports!=null && !ivyState.editing) settler.run(frame,supports,drag.activeId)
+            delay(1_000)
+        }
+    }
     // Rune VFX Phase C: visual-only ring progress on the admitted Full Magic Tree. It waits for the
     // B2 Main-busy gate (plants settled, entry menu actionable, restored Ivy; bounded) and one frame.
     LaunchedEffect(scene,magicLoaded,services.epoch,services.rewards) {
@@ -317,7 +400,11 @@ internal fun RoomGardenScreen(placements:com.ivory.magicgardenspatial.platform.P
                         when {
                             menuGrab.isHit(value.targetEntity) -> {drag.release("ROOM_MENU_GRAB");menuGrab.start(value.targetEntity)}
                             treeGrab.isHit(value.targetEntity) -> {drag.release("ROOM_TREE_GRAB");treeGrab.start(value.targetEntity)}
-                            else -> drag.start(value.targetEntity)
+                            else -> {
+                                drag.start(value.targetEntity)
+                                // QA2 P1-C: show every surface the plant can be dropped on.
+                                if(drag.activeId!=null) planeSession.highlightSupports(true)
+                            }
                         }
                     },
                     onDragEnd={
@@ -349,10 +436,15 @@ internal fun RoomGardenScreen(placements:com.ivory.magicgardenspatial.platform.P
             alignment=AttachmentPanelComponent.Alignment.BOTTOM_CENTER) {
             PicoTheme {
                 IvyPlantingToolbar(ivyState,menu.fullHost && loaded && !developerState.busy,
-                    onEnter={gate.cancel(); drag.release("IVY_PLANTING_BEGIN"); placement.cancel(); ivy.enter()},
+                    onEnter={
+                        // B1: without spatial data there is no wall to draw on; ask again instead of entering.
+                        if(!com.ivory.magicgardenspatial.platform.SpatialDataAccess.granted(context)) com.ivory.magicgardenspatial.platform.SpatialDataAccess.request(context)
+                        else {gate.cancel(); drag.release("IVY_PLANTING_BEGIN"); placement.cancel(); ivy.enter()}
+                    },
+                    accessHint=com.ivory.magicgardenspatial.platform.SpatialDataAccess.HINT.takeIf { sceneReady && !spatialAccess },
                     onExit={ivy.exit(); gate.cancel()},
                     onErase={gate.cancel(); drag.release("IVY_ERASE_BEGIN"); placement.cancel(); ivy.enterErase()},
-                    plantUnlocked=ivyRevealed && com.ivory.magicgardenspatial.domain.ivy.IvyCapacityPolicy.canPlant(progressionState,services.isTest))
+                    plantUnlocked=ivyRevealed && com.ivory.magicgardenspatial.domain.ivy.IvyCapacityPolicy.canPlant(progressionState))
             }
         }
         if(developerHost!=null) {
@@ -502,6 +594,11 @@ internal fun RoomGardenScreen(placements:com.ivory.magicgardenspatial.platform.P
             attachments.entity(attachmentSession.id(com.ivory.magicgardenspatial.content.RewardPopupScene.ID)),popupPosition)
         developerHost?.sync(.11f/converter.dpToLength(220.dp,LengthUnit.Meters),.60f/converter.dpToLength(760.dp,LengthUnit.Meters),menu.fullHost,developerState.open,
             attachments.entity(attachmentSession.id(DeveloperPanelScene.Access)),attachments.entity(attachmentSession.id(DeveloperPanelScene.Panel)))
+        toolbarReach?.let { reach ->
+            if(toolbarApplied[0]!=reach) attachments.entity(attachmentSession.id("room-ivy-tools-760x160"))?.let {
+                it.transform().setPosition(reach); toolbarApplied[0]=reach; comfortApplied[0]=true
+            }
+        }
         comfortEye?.let { eye ->
             val defaults=com.ivory.magicgardenspatial.domain.model.UiComfortDefaults
             if(!comfortApplied[0]) attachments.entity(attachmentSession.id("room-ivy-tools-760x160"))?.let {
@@ -519,6 +616,7 @@ internal fun RoomGardenScreen(placements:com.ivory.magicgardenspatial.platform.P
         scene.bindMagicPanel(attachments.entity(attachmentSession.id(magicProfile.id(true))),menu.fullHost && magicLoaded && !ivyState.editing,
             magicProfile.widthMeters/converter.dpToLength(magicProfile.widthDp.dp,LengthUnit.Meters),panels.magicExpanded)
         scene.setPomodoroAvailable(pomodoroUnlocked);scene.setTodoAvailable(todoAvailable)
+        scene.setPainting(ivyState.editing) // QA2 P0-A: plants are not ray targets in Plant/Erase mode.
         planeSession.render(surfaceState)
         for(host in listOf(GardenProjection.Expanded,GardenProjection.Compact)) {
             val surface=if(host==GardenProjection.Expanded) PanelSurface.Expanded else PanelSurface.Compact

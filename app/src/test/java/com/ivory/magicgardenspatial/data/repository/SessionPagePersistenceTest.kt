@@ -33,14 +33,15 @@ class SessionPagePersistenceTest {
         val restarted=PomodoroSession(FileTimerRepository(file),MonotonicClock { 0 }).snapshot()
         assertNull(restarted.sessionType); assertEquals(PomodoroPage.BreakOptions,restarted.page)
     }
-    @Test fun runningRestartsPausedOnSameTimerPageAtDurableRemaining()=directory { file ->
+    /** QA round 2 (P1-B): after a restart the unfinished session is gone and the mode selection page shows. */
+    @Test fun runningRestartsOnTheSelectionPageWithoutTheSession()=directory { file ->
         var now=0L
         val session=PomodoroSession(FileTimerRepository(file),MonotonicClock { now })
         session.select(SessionType.ShortBreak); session.start(); now+=4321
-        val saved=session.snapshot()
+        assertEquals(TimerPhase.Running,session.snapshot().phase)
         val restored=PomodoroSession(FileTimerRepository(file),MonotonicClock { 0 }).snapshot()
-        assertEquals(saved.copy(phase=TimerPhase.Paused),restored)
-        assertEquals(PomodoroPage.Timer,restored.page)
+        assertEquals(initialTimerSnapshot(),restored)
+        assertEquals(PomodoroPage.Selection,restored.page)
     }
     @Test fun resetKeepsCurrentModeAndTimerPageAcrossRestart()=directory { file ->
         var now=0L

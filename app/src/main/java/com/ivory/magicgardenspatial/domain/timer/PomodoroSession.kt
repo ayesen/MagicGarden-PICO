@@ -5,7 +5,7 @@ interface TimerRepository {
     fun save(snapshot: TimerSnapshot)
 }
 
-/** IO-owner session. Commands/checkpoints save before returning; running restores safely paused. */
+/** IO-owner session. Commands/checkpoints save before returning; an unfinished session does not survive a restart. */
 class PomodoroSession(repository: TimerRepository, clock: MonotonicClock,
     config: PomodoroConfig = PomodoroConfig.Default,
     private val rewards: com.ivory.magicgardenspatial.domain.bottle.ProductivityRewards? = null) {
@@ -19,6 +19,8 @@ class PomodoroSession(repository: TimerRepository, clock: MonotonicClock,
     init { persist(timer.snapshot()) }
     @Synchronized fun snapshot() = persist(timer.snapshot())
     @Synchronized fun start(): TimerSnapshot { snapshot(); return persist(timer.start()) }
+    /** The last state without advancing the clock. */
+    @Synchronized fun peek(): TimerSnapshot = lastObserved ?: persist(timer.snapshot())
     @Synchronized fun stop(): TimerSnapshot { snapshot(); return persist(timer.stop(), stopped = true) }
     @Synchronized fun pause(): TimerSnapshot { snapshot(); return persist(timer.pause()) }
     @Synchronized fun resume(): TimerSnapshot { snapshot(); return persist(timer.resume()) }

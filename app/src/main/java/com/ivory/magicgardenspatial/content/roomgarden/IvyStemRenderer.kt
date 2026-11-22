@@ -34,8 +34,9 @@ internal class IvyStemRenderer(private val root: Entity, context: android.conten
         var owner: ModelEntity? = null
         var rings = 0
         var pose: IvyWallPose? = null
-        var checkedMesh = wallMesh
-        var valid = true
+        /** MVP B5: live wall until the session rebinds the saved stroke to its frozen commit-time frame. */
+        val support = IvyStemSupport(geometry.source.path.planeId,wallMesh)
+        val boundPath get() = geometry.source.path.let { if(it.planeId==support.wallId) it else it.copy(planeId=support.wallId) }
         var reverseStartRings = 0
         var reverseObserved=false
     }
@@ -89,7 +90,21 @@ internal class IvyStemRenderer(private val root: Entity, context: android.conten
     internal fun ringCounts()=stems.mapValues { it.value.rings }
     internal fun submittedTriangles()=stems.values.sumOf { if(it.owner?.enabled==true && it.rings>=2) it.geometry.indices(it.rings).size/3 else 0 }
     internal fun eraseCandidates()=stems.filter { (id,s) -> id in lifecycle.ids && s.owner?.enabled==true && s.rings>=2 }
-        .map { (id,s) -> IvyEraseCandidate(s.geometry.source.path,s.geometry.sourceDistances[s.rings-1]) }
+        .map { (id,s) -> IvyEraseCandidate(s.boundPath,s.geometry.sourceDistances[s.rings-1]) }
+    /**
+     * MVP B5: a stroke committed in this session moves to the frozen wall frame its saved record is bound to,
+     * the same frame a restored stroke uses. No effect on restored stems or on an already bound stem.
+     */
+    fun rebind(id:Long,frame:IvyWall):Boolean {
+        val stem=stems[id] ?: return false
+        if(stem.support.wallId==frame.id) return true
+        if(stem.restored || !stem.support.rebind(frame)) return false
+        supportJobs.remove(id)?.cancel()
+        Log.i(RoomIvySession.TAG,"IVY_STEM_REBOUND path=$id frame=${frame.id} visible=${stem.owner?.enabled}")
+        return true
+    }
+    /** Wall-map key of every stem: the live plane ID or the frozen frame ID. */
+    internal fun wallIds()=stems.mapValues { it.value.support.wallId }
 
     fun render(paths: List<IvyPath>, walls: Map<String,IvyWall>, tracking: Boolean, now: Long,
                viewer: com.ivory.magicgardenspatial.domain.surface.SurfacePoint?=null): Set<Long> {
@@ -153,18 +168,19 @@ internal class IvyStemRenderer(private val root: Entity, context: android.conten
         val ordered=entries.indices.map { entries[(start+it)%entries.size] }.sortedBy { if(it.growth.phase==IvyStrokePhase.RETRACTING) 0 else 1 }
         for(stem in ordered) {
             val path=stem.geometry.source.path
-            val wall = walls[path.planeId]
-            if(wall!=null && stem.checkedMesh!=wall.local) {
-                // Updated finite geometry may remove support. Hide; never repair or reconnect the path.
-                stem.checkedMesh=wall.local
-                stem.valid=false
+            val wall = walls[stem.support.wallId]
+            stem.support.changed(wall)?.let { mesh ->
+                // Updated finite geometry may remove support: recheck it; never repair or reconnect the path.
+                // MVP B5: the last validated visibility is kept while the worker rechecks, so a live plane
+                // refinement (about 2.5 per second on a headset) cannot blink the stroke. Unsupported still hides.
+                val checkedWall=checkNotNull(wall)
                 supportJobs.remove(path.id)?.cancel()
                 supportJobs[path.id]=scope.launch {
-                    val supported=withContext(Dispatchers.Default) { stem.geometry.supportedBy(wall) }
-                    if(!closed && stems[path.id]===stem && stem.checkedMesh==wall.local) stem.valid=supported
+                    val supported=withContext(Dispatchers.Default) { stem.geometry.supportedBy(checkedWall) }
+                    if(!closed && stems[path.id]===stem) stem.support.resolved(mesh,supported)
                 }
             }
-            val visible = tracking && wall?.valid==true && stem.valid
+            val visible = stem.support.visible(tracking,wall)
             // Unsupported wall geometry stays hidden. Its retraction can finish while other tracked walls work.
             val reverse=stem.growth.phase==IvyStrokePhase.RETRACTING
             val progress = stem.growth.advance(now,visible || (reverse && tracking),leaves.isMature(path.id))

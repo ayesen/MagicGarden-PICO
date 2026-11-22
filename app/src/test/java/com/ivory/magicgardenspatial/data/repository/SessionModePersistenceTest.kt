@@ -23,10 +23,12 @@ class SessionModePersistenceTest {
         val none=TimerSnapshot(TimerPhase.Idle,1500000,1500000,null)
         repo.save(none); assertEquals(none,repo.load())
     }
-    @Test fun legacyRunningMigratesToFocusAndSafelyPausedWithoutLosingTime()=directory { dir ->
+    /** QA round 2 (P1-B): a legacy running session is read as Focus, then discarded like any unfinished session. */
+    @Test fun legacyRunningIsReadAsFocusAndDiscardedByTheRestart()=directory { dir ->
         val file=java.io.File(dir,"timer").apply { writeText(encoded("pomodoro-v1\nRunning\n1500000\n456789\n")) }
+        assertEquals(TimerSnapshot(TimerPhase.Running,1500000,456789,SessionType.Focus),FileTimerRepository(file).load())
         val session=PomodoroSession(FileTimerRepository(file),MonotonicClock { 0 })
-        assertEquals(TimerSnapshot(TimerPhase.Paused,1500000,456789,SessionType.Focus),session.snapshot())
+        assertEquals(initialTimerSnapshot(),session.snapshot())
         assertTrue(file.readText().startsWith("pomodoro-v3\n"))
     }
     @Test fun legacyIdleOpensSelectionAndCorruptLegacyIsPreserved()=directory { dir ->
