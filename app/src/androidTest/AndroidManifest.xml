@@ -18,6 +18,10 @@
         android:targetPackage="com.ivory.magicgardenspatial" />
     <instrumentation android:name="com.ivory.magicgardenspatial.ResumeNewPlayerUiProfileRunner"
         android:targetPackage="com.ivory.magicgardenspatial" />
+    <instrumentation android:name="com.ivory.magicgardenspatial.WelcomeBackNewRunner"
+        android:targetPackage="com.ivory.magicgardenspatial" />
+    <instrumentation android:name="com.ivory.magicgardenspatial.WelcomeBackResumeRunner"
+        android:targetPackage="com.ivory.magicgardenspatial" />
     <instrumentation android:name="com.ivory.magicgardenspatial.P0PersistentUiProfileRunner"
         android:targetPackage="com.ivory.magicgardenspatial" />
     <instrumentation android:name="com.ivory.magicgardenspatial.DeveloperResetProfileRunner"

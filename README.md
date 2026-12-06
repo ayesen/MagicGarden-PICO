@@ -1,7 +1,7 @@
 # Magic Garden - 1.1.0 source snapshot
 
 **This repository is a source-only snapshot for review.** Tag `v1.1.0` matches
-build 1.1.0 (version code 3), development commit `d7cf092`
+build 1.1.0 (version code 3), development commit `0212457`
 (December 6, 2026). It replaces the 1.0.0 snapshot (tag `v1.0.0`). It is not
 the development repository: it has no development history, internal notes or
 build outputs. Confidential - PICO NDA; no open-source license is granted.
@@ -49,10 +49,15 @@ all of them.
   Inventory work with hand pinch and gaze-and-pinch as well as controllers;
   every press target shows the system hover effect.
 - **Menus and panels.** One round system button with a compact menu replaces
-  the menu panel. A thumbstick press brings it in front of the player; the
-  open menu and tray follow the view. Panels are movable by a small bar,
-  stay near their plant and turn to face the player. "Reset layout" restores
-  the default places.
+  the menu panel. A thumbstick press brings it to the player. In the
+  Workspace and in both gardens a plant's panel is placed automatically next
+  to its plant, clear of the model at any turn. The Inventory tray, the menu
+  and the Ivy tools rest below the view centre, are dragged freely by a small
+  bar and follow only after the player really turns round.
+- **Welcome back / Start over.** A returning player gets one card: Continue,
+  or Start over. Start over keeps the current garden as a checked backup copy
+  in the app's private storage and begins a new garden from the intro. It is
+  also on the settings page.
 - **Guide cues.** The first-launch guide pulses and highlights the control or
   plant it refers to.
 
@@ -109,7 +114,7 @@ adb -s <DEVICE_SERIAL> shell am start -n com.ivory.magicgardenspatial/.platform.
 Contains: application source, JVM and instrumented test source, build
 configuration, the Gradle wrapper, the project's models, textures, sounds and
 icon artwork, and `ATTRIBUTION.md`, all taken from development commit
-`d7cf092`.
+`0212457`.
 
 Left out, the same categories as the earlier snapshots in this repository:
 
@@ -123,6 +128,5 @@ Left out, the same categories as the earlier snapshots in this repository:
 
 Because of these omissions, an APK built from this snapshot will not be
 byte-identical to the submitted APK. The submitted APK
-(SHA-256 `369234168d236b45b1e57ec55ab9dbb4c9bf5c3ddd6ac8e1d53e0d6a0f310e46`) was built from the full development tree at `d7cf092`
-and signed with the developer's release key. This snapshot was built before publishing:
-`assembleDebug`, `assembleRelease` and `:app:testDebugUnitTest` (861 tests) passed.
+(SHA-256 `9abcdb53e1c3f62f3bb4486e6ba53e88991ab7fde4528472c23c344f72248e3b`) was built from the full development tree at `0212457`
+and signed with the developer's release key.

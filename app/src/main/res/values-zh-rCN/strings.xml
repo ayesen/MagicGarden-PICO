@@ -232,4 +232,25 @@
     <string name="guide_todo_hint_add">点一条建议，再按“添加任务”。</string>
     <string name="guide_todo_hint_tick">做完后给任务打勾。</string>
     <string name="guide_todo_charm">点我</string>
+    <string name="welcome_back">欢迎回来</string>
+    <string name="welcome_continue">继续</string>
+    <string name="start_over">重新开始</string>
+    <string name="start_over_confirm">要开始一个新的花园吗？当前的花园会保存为备份。</string>
+    <string name="start_over_failed">没能开始新的花园，当前花园没有任何改动。</string>
+    <string name="ivy_tool_exit">A / X 退出</string>
+    <string name="ivy_tool_line">A / X 退出 · %1$s</string>
+    <string name="ivy_tool_wait_walls">正在等待墙面识别</string>
+    <string name="ivy_tool_aim_wall">用手柄指向墙面</string>
+    <string name="ivy_tool_hold">按住扳机开始画</string>
+    <string name="ivy_tool_aim_hold">指向墙面，按住扳机开始画</string>
+    <string name="ivy_tool_saved">画好的魔法藤蔓已保存</string>
+    <string name="ivy_tool_aim_stem">指向一根藤蔓</string>
+    <string name="ivy_tool_aim_erase">指向一根藤蔓，按扳机擦除</string>
+    <string name="ivy_tool_press_erase">按扳机擦除这一笔</string>
+    <string name="ivy_tool_retracting">藤蔓正在收回</string>
+    <string name="ivy_tool_finishing">正在擦除，请松开扳机后再试</string>
+    <string name="ivy_tool_no_controller">手柄输入不可用</string>
+    <string name="ivy_unavailable">魔法藤蔓暂时不可用。</string>
+    <string name="timer_unavailable">计时器无法读取或保存。</string>
+    <string name="todo_error_unavailable">任务暂时不可用。</string>
 </resources>

@@ -240,7 +240,31 @@ enum class Str(val en: String) {
     GUIDE_IVY_BODY_GARDEN("Draw magic vines in your garden. Tap the star button, open Inventory and choose Draw."),
     GUIDE_TODO_HINT_ADD("Tap a suggestion, then Add task."),
     GUIDE_TODO_HINT_TICK("Tick the box when it's done."),
-    GUIDE_TODO_CHARM("Select me");
+    GUIDE_TODO_CHARM("Select me"),
+
+    // Welcome back and Start over (1.1.0)
+    WELCOME_BACK("Welcome back"),
+    WELCOME_CONTINUE("Continue"),
+    START_OVER("Start over"),
+    START_OVER_CONFIRM("Start a new garden? Your current garden is saved as a backup."),
+    START_OVER_FAILED("The new garden could not be started. Nothing was changed."),
+    // 1.1.0 language parity: lines that were written in the code.
+    IVY_TOOL_EXIT("A or X exits"),
+    IVY_TOOL_LINE("A or X exits · %1\$s"),
+    IVY_TOOL_WAIT_WALLS("Waiting for wall tracking"),
+    IVY_TOOL_AIM_WALL("Aim at a wall with a controller"),
+    IVY_TOOL_HOLD("Hold trigger to draw"),
+    IVY_TOOL_AIM_HOLD("Aim at a wall; hold trigger to draw"),
+    IVY_TOOL_SAVED("Completed Ivy is saved"),
+    IVY_TOOL_AIM_STEM("Aim at an ivy stem"),
+    IVY_TOOL_AIM_ERASE("Aim at an ivy stem; press trigger to erase"),
+    IVY_TOOL_PRESS_ERASE("Press trigger to erase this stroke"),
+    IVY_TOOL_RETRACTING("Retracting ivy"),
+    IVY_TOOL_FINISHING("Finishing removals; release and try again"),
+    IVY_TOOL_NO_CONTROLLER("Controller input unavailable"),
+    IVY_UNAVAILABLE("Ivy is unavailable right now."),
+    TIMER_UNAVAILABLE("Timer could not be loaded or saved."),
+    TODO_ERROR_UNAVAILABLE("Tasks are unavailable right now.");
 
     /** The resource name of this key. */
     val resource: String get() = name.lowercase()

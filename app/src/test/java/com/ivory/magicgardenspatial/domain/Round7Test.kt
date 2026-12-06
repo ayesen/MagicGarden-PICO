@@ -164,40 +164,58 @@ class Round7Test {
 
     // ---- Item 8: panels that follow the view.
 
-    @Test fun anOpenPanelKeepsItsOffsetAndFollowsTheViewLazilyWithoutJitter() {
+    // 1.1.0 (2026-12-06): rewritten for the new rule. A panel follows only a real change of facing (more than 60
+    // degrees for 0.5 s) and then goes to its home place below the view; it no longer keeps an offset.
+    @Test fun anOpenPanelStaysWhileThePlayerLooksAroundAndGoesHomeAfterARealTurn() {
         val head = PotVector(0f, 1.5f, 0f); val ahead = PotVector(0f, -0.3f, -1f)
-        val start = PotVector(0.15f, 1.4f, -0.8f) // (final: inside the halved visible range)
+        val start = ViewFollow.place(head, ahead, ViewFollow.HOME)
+        assertTrue("home: below the view centre", near(PotVector(0f, 1.2f, -0.577f), start))
         val f = ViewFollow.Follower()
-        assertNull("the first step only takes the offset", f.step(start, head, ahead, 0, 16))
-        assertEquals(0.15f, f.offset!!.right, 1e-5f); assertEquals(-0.1f, f.offset!!.up, 1e-5f); assertEquals(0.8f, f.offset!!.ahead, 1e-5f)
-        // Small head movements: nothing moves.
         var now = 0L; var at = start
-        for (i in 1..120) { now += 16; assertNull(f.step(at, PotVector(0.05f * sin(i / 5f), 1.5f + 0.02f * cos(i / 3f), 0f), PotVector(0.15f * sin(i / 9f), 0f, -1f), now, 16)) }
-        // The player turns to the right by 90 degrees: after a short delay the panel glides to the same offset there.
+        // Small head movements and looking around by up to 50 degrees: nothing moves.
+        for (i in 1..300) { now += 16; val yaw = Math.toRadians(50.0 * sin(i / 20f)).toFloat()
+            assertNull(f.step(at, PotVector(0.05f * sin(i / 5f), 1.5f + 0.02f * cos(i / 3f), 0f), PotVector(sin(yaw), 0.4f * cos(i / 7f), -cos(yaw)), now, 16)) }
+        // A glance of 90 degrees shorter than the hold time: nothing moves, and the time does not add up.
         val right = PotVector(1f, 0f, 0f)
-        val target = ViewFollow.place(head, right, f.offset!!)
-        assertTrue(near(PotVector(0.8f, 1.4f, 0.15f), target))
+        repeat(3) { for (i in 1..25) { now += 16; assertNull(f.step(at, head, right, now, 16)) }; now += 16; assertNull(f.step(at, head, ahead, now, 16)) }
+        // The player turns to the right by 90 degrees and stays: after the hold time the panel glides home there.
+        val target = ViewFollow.place(head, right, ViewFollow.HOME)
+        assertTrue(near(PotVector(0.577f, 1.2f, 0f), target))
         var moves = 0; var firstMove = -1L; val begun = now
-        for (i in 1..200) {
+        for (i in 1..250) {
             now += 16
             val next = f.step(at, head, right, now, 16) ?: continue
             if (firstMove < 0) firstMove = now - begun
             assertTrue("each step is small and toward the target", ViewFollow.run { val d0 = dist(at, target); val d1 = dist(next, target); d1 < d0 && dist(at, next) < 0.2f })
             at = next; moves++
         }
-        assertTrue("after a short delay: $firstMove ms", firstMove in ViewFollow.DELAY_MS..(ViewFollow.DELAY_MS + 40))
+        assertTrue("after the hold time: $firstMove ms", firstMove in ViewFollow.HOLD_MS..(ViewFollow.HOLD_MS + 40))
         assertTrue(near(target, at)); assertFalse(f.moving); assertTrue(moves > 10)
-        // It has arrived: it stays (no jitter).
         for (i in 1..60) { now += 16; assertNull(f.step(at, head, right, now, 16)) }
-        // The player drags it: the host resets, and the place it is left at is the new offset.
+        // The player drags it anywhere (far to the side, high, 1.4 m away): it stays exactly there...
         f.reset()
-        val dragged = PotVector(0.7f, 1.45f, -0.1f)
-        assertNull(f.step(dragged, head, right, now, 16))
-        assertEquals(ViewFollow.offset(head, right, dragged), f.offset)
+        val dragged = ViewFollow.place(head, right, ViewFollow.Offset(1.0f, 0.5f, 1.0f))
+        for (i in 1..200) { now += 16; assertNull(f.step(dragged, head, right, now, 16)) }
+        // ...also while the player looks 30 degrees further away from it (75 degrees in all would move it; 45 + 10 does not).
+        val alittle = PotVector(cos(Math.toRadians(10.0).toFloat()), 0f, -sin(Math.toRadians(10.0).toFloat()))
+        for (i in 1..200) { now += 16; assertNull(f.step(dragged, head, alittle, now, 16)) }
+        // ...until the next real change of facing: then it returns to the home place.
+        val back = PotVector(-1f, 0f, 0f); at = dragged
+        repeat(300) { now += 16; f.step(at, head, back, now, 16)?.let { at = it } }
+        assertTrue(near(ViewFollow.place(head, back, ViewFollow.HOME), at)); assertFalse(f.moving)
+        // Paused (the host resets on every frame of an Ivy mode or a drag): nothing moves however long.
+        val paused = ViewFollow.Follower()
+        repeat(200) { now += 16; paused.reset(); assertNull(paused.step(start, head, back, now, 16)) }
+        // A view straight up or down has no facing: nothing moves.
+        val none = ViewFollow.Follower()
+        repeat(200) { now += 16; assertNull(none.step(start, head, PotVector(0.01f, -1f, 0.01f), now, 16)); assertNull(none.step(start, head, null, now, 16)) }
         // A long pause between frames does not make it jump.
-        f.reset(); f.step(start, head, ahead, 0, 16)
-        f.step(start, head, right, 1000, 16); val jump = f.step(start, head, right, 2000, 5000)!!
-        assertTrue(ViewFollow.run { dist(start, jump) } < 0.6f * ViewFollow.run { dist(start, ViewFollow.place(head, right, ViewFollow.offset(head, ahead, start))) })
+        val g = ViewFollow.Follower(); g.step(start, head, right, 0, 16); val jump = g.step(start, head, right, 5000, 5000)!!
+        assertTrue(ViewFollow.run { dist(start, jump) } < 0.6f * ViewFollow.run { dist(start, target) })
+        // The star button's home is beside the tray's: the same height and distance, and it is judged against its own home.
+        assertEquals(ViewFollow.HOME.up, ViewFollow.MENU_HOME.up, 0f)
+        val menu = ViewFollow.place(head, ahead, ViewFollow.MENU_HOME); val m = ViewFollow.Follower()
+        for (i in 1..200) { now += 16; val yaw = Math.toRadians(-50.0).toFloat(); assertNull(m.step(menu, head, PotVector(sin(yaw), 0f, -cos(yaw)), now, 16, ViewFollow.MENU_HOME)) }
     }
 
     @Test fun lookingStraightUpOrDownUsesStraightAhead() {

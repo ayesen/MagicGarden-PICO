@@ -300,7 +300,7 @@ internal class RoomGardenScene(private val features: List<RoomGardenFeature> = e
             val r=unit(panel.convertPositionTo(Vector3(1f,0f,0f),owner)-c);val u=unit(panel.convertPositionTo(Vector3(0f,1f,0f),owner)-c)
             var worst=Float.MAX_VALUE
             for(i in -3..3) for(j in -3..3) {
-                val l=owner.convertPositionTo(c+r*(i/3f*profile.widthMeters/2*k)+u*(j/3f*profile.heightMeters/2*k),plant.root)
+                val l=owner.convertPositionTo(c+r*(i/3f*profile.widthMeters/2)+u*(j/3f*profile.heightMeters/2),plant.root)
                 worst=minOf(worst,k*maxOf(maxOf(b.min.x-l.x,l.x-b.max.x),maxOf(b.min.y-l.y,l.y-b.max.y),maxOf(b.min.z-l.z,l.z-b.max.z)))
             }
             return worst
@@ -324,6 +324,13 @@ internal class RoomGardenScene(private val features: List<RoomGardenFeature> = e
      * the panel's default place, so the panel follows the plant. Plant poses, colliders and saves are untouched.
      */
     private val panelOffsets=mutableMapOf<SpatialObjectType,Vector3>()
+    /**
+     * v1.1.0 (2026-12-06, owner): false. In the garden a plant panel has no drag bar and no offset: it is placed next to
+     * its plant each time (the tree's panel on the player's side beyond the turned model's box, the small plants'
+     * panels above the model), turned to the player, again when the plant is moved or turned. The offset code below
+     * stays for the record and is never reached while this is false.
+     */
+    private val PLANT_PANELS_MOVABLE=false
     private val panelBars=mutableMapOf<SpatialObjectType,PanelGrabBar>()
     private val barOwners=mutableMapOf<SpatialObjectType,Entity>()
     private val typePanels=mutableMapOf<SpatialObjectType,MutableSet<Entity>>()
@@ -371,6 +378,8 @@ internal class RoomGardenScene(private val features: List<RoomGardenFeature> = e
     fun panelOffset(type:SpatialObjectType)=(panelOffsets[type] ?: Vector3.ZERO).let {PanelOffset(it.x,it.y,it.z)}
     /** Saved offsets, applied by the next bind. [skip] is the panel in the player's hand. */
     fun setPanelOffsets(offsets:(PanelKey)->PanelOffset,skip:SpatialObjectType?=null) {
+        // v1.1.0 (2026-12-06): a plant panel in the garden is not movable. A saved offset is ignored (and never deleted).
+        if(!PLANT_PANELS_MOVABLE) return
         for(type in SpatialObjectType.entries) {
             val key=PanelKey.of(type) ?: continue
             if(type==skip) continue
@@ -382,7 +391,7 @@ internal class RoomGardenScene(private val features: List<RoomGardenFeature> = e
     }
     /** A drag distance in scene metres: moves this plant's panels and bar now. Display only; the host saves on release. */
     fun dragPanel(type:SpatialObjectType,delta:Vector3) {
-        if(modeLease?.registered==false) return
+        if(!PLANT_PANELS_MOVABLE || modeLease?.registered==false) return
         val before=panelOffsets[type] ?: Vector3.ZERO
         draggingPanels+=type
         var o=PanelOffset.limited(PanelOffset(before.x+delta.x,before.y+delta.y,before.z+delta.z))
@@ -508,6 +517,7 @@ internal class RoomGardenScene(private val features: List<RoomGardenFeature> = e
     }
     /** Test only: puts a plant's panels at an offset as it is, without the range of a drag or of the save file. */
     internal fun forcePanelOffset(type:SpatialObjectType,offset:Vector3) {
+        if(!PLANT_PANELS_MOVABLE) return
         panelOffsets[type]=offset;reachPending+=type
         typePanels[type]?.forEach {rebinds[it]?.invoke()}
     }
@@ -517,6 +527,8 @@ internal class RoomGardenScene(private val features: List<RoomGardenFeature> = e
      */
     private fun syncPanelBar(type:SpatialObjectType,panel:Entity,pivot:Vector3,down:Float,towards:PanelFacing.Turn) {
         typePanels.getOrPut(type) {mutableSetOf()}.add(panel)
+        // v1.1.0: no drag bar. The panel is always at its automatic place: outside its plant's box as the plant is turned.
+        if(!PLANT_PANELS_MOVABLE) return
         val bar=panelBars.getOrPut(type) {PanelGrabBar("Room${type.name}PanelBar",true,"Full:${PanelKey.of(type)?.name}").also {registerPanel(it.entity())}}
         if(panel.enabled) {
             barOwners[type]=panel

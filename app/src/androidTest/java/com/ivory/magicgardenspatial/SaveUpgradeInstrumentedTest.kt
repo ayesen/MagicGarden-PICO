@@ -31,6 +31,8 @@ class SaveUpgradeInstrumentedTest {
         val app = context.applicationContext as SpatialApplication
         check(app.filesDir.canonicalPath.startsWith(context.cacheDir.canonicalPath + "/ui-qa-")) { "Refuse to read player saves" }
         val s = app.developerProfiles.services.value
+        // The task store reads its file when a screen first asks; here no screen is open.
+        kotlinx.coroutines.runBlocking { s.tasks.initialize() }
         val until = SystemClock.uptimeMillis() + 60_000
         while (SystemClock.uptimeMillis() < until && (!s.ivy.state.value.ready || s.tasks.state.value.status == TaskStatus.Loading)) SystemClock.sleep(100)
         log("profile", "id=${s.id} blocked=${s.blocked}")

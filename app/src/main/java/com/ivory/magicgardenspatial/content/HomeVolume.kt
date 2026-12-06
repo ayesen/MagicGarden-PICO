@@ -97,6 +97,9 @@ internal fun GardenContent(state: GardenUiState,onEvent: (GardenEvent)->Unit,pla
     val todoAvailable by rememberUpdatedState(!giftPending && com.ivory.magicgardenspatial.domain.progression.PlantTypes.ToDoTree !in deliveryState.withheld)
     val dueReward=com.ivory.magicgardenspatial.ui.reward.rememberDueReward(delivery)
     val rewardPopup=remember {RewardPopupScene(false,modeOwner)}
+    // 1.1.0: the "Welcome back" card and the "Start over" confirm step use the reward popup's canvas.
+    val welcome by com.ivory.magicgardenspatial.platform.WelcomeBack.state.collectAsState()
+    val welcomeShown=welcome.stage!=com.ivory.magicgardenspatial.platform.WelcomeBack.Stage.Hidden
     val popupDp=LocalPhysicalLengthConverter.current.dpToLength(1.dp,LengthUnit.Meters)
     val roomState by roomNavigation.state.collectAsState()
     val sharedSpace=visibility.shared
@@ -274,7 +277,7 @@ internal fun GardenContent(state: GardenUiState,onEvent: (GardenEvent)->Unit,pla
     // "Reset layout": default places for the Workspace panels (plant panels, popup, menu). Panel positions only.
     val resetLayout:()->Unit={
         releasePanels();treeUi.release();hud.release()
-        panelLayout.reset(com.ivory.magicgardenspatial.domain.model.PanelSpace.Shared)
+        // 1.1.0 last round: plant panels are fixed here too; the saved offsets are not read and the file is not touched.
         // Whatever the scene holds (a drag in progress, a place that was never saved) is dropped too.
         scene.setPanelOffsets({ com.ivory.magicgardenspatial.domain.model.PanelOffset.Zero })
         rewardPopup.resetDrag()
@@ -617,7 +620,7 @@ internal fun GardenContent(state: GardenUiState,onEvent: (GardenEvent)->Unit,pla
                             }
                             com.ivory.magicgardenspatial.ui.hud.SystemMenuPanel(
                             primaryLabel=menu.primaryLabel,
-                            ready=sceneReady && hudPlacement.loaded && menu.interactive && !departing,
+                            ready=sceneReady && hudPlacement.loaded && menu.interactive && !departing && !welcomeShown,
                             error=roomState.error ?: hudPlacement.error,
                             status=com.ivory.magicgardenspatial.ui.roomgarden.GardenArrivalTuning.SEND_OFF_LABEL.takeIf { departing },
                             onPrimary={ enter(false) },
@@ -627,7 +630,8 @@ internal fun GardenContent(state: GardenUiState,onEvent: (GardenEvent)->Unit,pla
                             onResetLayout={ if(!hud.dragging && !departing) resetLayout() },
                             devLabel=if(developerState.open) com.ivory.magicgardenspatial.ui.hud.SystemMenuCopy.DEV_CLOSE else com.ivory.magicgardenspatial.ui.hud.SystemMenuCopy.DEV_OPEN,
                             onDev=if(developerHost!=null && !developerState.busy) ({ developer.toggle();hud.close("dev") }) else null,
-                            guideTarget=guideTarget)
+                            guideTarget=guideTarget,
+                            onStartOver=if(!services.isTest && !departing) ({ com.ivory.magicgardenspatial.platform.WelcomeBack.askStartOver();hud.close("start-over") }) else null)
                         }
                         else Box(Modifier.fillMaxSize())
                     }
@@ -660,7 +664,24 @@ internal fun GardenContent(state: GardenUiState,onEvent: (GardenEvent)->Unit,pla
                     alignment=AttachmentPanelComponent.Alignment.CENTER) {
                     com.ivory.magicgardenspatial.ui.designsystem.HoverTheme("Shared:Popup") {
                         val notice=dueReward
-                        if(menu.sharedHost && notice!=null) com.ivory.magicgardenspatial.ui.reward.RewardPopupPanel(notice,{delivery.confirm(notice.id)})
+                        if(menu.sharedHost && welcomeShown) {
+                            val w=com.ivory.magicgardenspatial.platform.WelcomeBack
+                            com.ivory.magicgardenspatial.ui.reward.WelcomeBackPanel(welcome,onContinue={ w.keepGarden() },onStartOver={ w.askStartOver() },
+                                onCancel={ w.cancel() },onConfirm={
+                                    if(welcome.stage==com.ivory.magicgardenspatial.platform.WelcomeBack.Stage.Confirm) {
+                                        w.working()
+                                        releasePanels();treeUi.release();hud.release();drag.release("START_OVER")
+                                        currentEvent(GardenEvent.Save)
+                                        // Not the composition's scope: the new garden replaces this screen while the call returns.
+                                        w.scope.launch {
+                                            val result=runCatching { application.developerProfiles.startOver { old -> application.plantPlacements(old).flushRoom() } }
+                                            android.util.Log.i("MagicGardenProgression","START_OVER ok=${result.isSuccess} backup=${result.getOrNull()?.name} error=${result.exceptionOrNull()?.message}")
+                                            if(result.isSuccess) w.done() else w.failed()
+                                        }
+                                    }
+                                })
+                        }
+                        else if(menu.sharedHost && notice!=null) com.ivory.magicgardenspatial.ui.reward.RewardPopupPanel(notice,{delivery.confirm(notice.id)})
                         else Box(Modifier.fillMaxSize())
                     }
                 }
@@ -719,7 +740,7 @@ internal fun GardenContent(state: GardenUiState,onEvent: (GardenEvent)->Unit,pla
                 developerHost?.sync(devAccessScale,devPanelScale,menu.sharedHost,developerState.open,
                     attachments.entity(attachmentSession.id(DeveloperPanelScene.Access)),attachments.entity(attachmentSession.id(DeveloperPanelScene.Panel)))
                 scene.setPomodoroAvailable(pomodoroUnlocked);scene.setTodoAvailable(todoAvailable)
-                rewardPopup.sync(popupDp,menu.sharedHost && dueReward!=null,attachments.entity(attachmentSession.id(RewardPopupScene.ID)),key=dueReward?.id)
+                rewardPopup.sync(popupDp,menu.sharedHost && (dueReward!=null || welcomeShown),attachments.entity(attachmentSession.id(RewardPopupScene.ID)),key=if(welcomeShown) "welcome" else dueReward?.id)
                 scene.reconcile(state.pots,drag.activeId,state.tomatoClock,state.todoTree)
                 scene.measureRegion(content)
                 // A plant that is still growing in shows its panel when it has its size (the panel sits on its bounds).

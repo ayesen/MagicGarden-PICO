@@ -98,6 +98,7 @@ class LocalizationInstrumentedTest {
                     results.firstOrNull()?.let {r ->
                         measured++
                         val shown=r.layoutInput.text.text
+                        seen+=shown
                         val cut=(0 until r.lineCount).any {r.isLineEllipsized(it)}
                         val p=node.positionInRoot;val s=node.size
                         val outside=p.x< -1f || p.y< -1f || p.x+s.width>canvas.width+1f || p.y+s.height>canvas.height+1f
@@ -122,6 +123,9 @@ class LocalizationInstrumentedTest {
     private companion object { /** A label may be this much wider than its box: the rounding pixel of "Sound: On". */ const val BUTTON_SLACK_PX=2f
         val ENGLISH_BASELINE=setOf("Sound: On","Sound: Off","Keep going","Claim Seed") }
     private val problems=mutableListOf<String>()
+    /** 1.1.0 parity: every text laid out by the last [overflow]; and what was left in English while the language was Chinese. */
+    private val seen=mutableSetOf<String>()
+    private val englishLeft=sortedMapOf<String,String>()
     private var checkedTexts=0
     private val labels=sortedMapOf<String,Float>()
     /** The largest (own width - allowed width) of a one-line label, in pixels; negative when all have room. */
@@ -139,7 +143,11 @@ class LocalizationInstrumentedTest {
             else assertEquals(keys.map {it.en},expected)
             await("$stage: not shown in ${choice.id}: $expected") {expected.all(::present)}
             SystemClock.sleep(400) // Let the new layout settle before it is measured.
+            seen.clear()
             val (measured,bad)=overflow(typed)
+            // A text with a Latin word in it while the language is Chinese. The language's own name, "DEV" and what
+            // the player typed are not counted.
+            if(choice==AppLanguageChoice.Chinese) for(t in seen) if(t !in typed && Regex("[A-Za-z]{2,}").findAll(t).any {it.value !in setOf("English","DEV")}) englishLeft.getOrPut(t) {stage}
             checkedTexts+=measured
             log("stage=$stage language=${choice.id} measured=$measured bad=${bad.size}")
             bad.forEach {log("OVERFLOW stage=$stage language=${choice.id} $it");problems+="$stage/${choice.id}: $it"}
@@ -274,6 +282,7 @@ class LocalizationInstrumentedTest {
             both("inventory-item",Str.INVENTORY,Str.MUSHROOM_CLUSTER,Str.ITEM_HINT,typed=setOf(task.title))
             set(AppLanguageChoice.Chinese);text("1 颗种子，已放 1");set(AppLanguageChoice.English);text("1 seed, 1 placed")
 
+            englishLeft.forEach {(t,stage) -> log("ENGLISH_LEFT stage=$stage text='$t'")};log("englishLeft=${englishLeft.size}")
             log("labelsOverPx="+labels.filterValues {it>-12f});log("checkedTexts=$checkedTexts problems=${problems.size} widestLabelOverPx=$widest")
             assertTrue("The overflow check measured too few texts: $checkedTexts",checkedTexts>300)
             // English, as it was before this round: these compact-button labels take two lines on the emulator and
@@ -282,6 +291,7 @@ class LocalizationInstrumentedTest {
             log("englishBaseline=${known.map {it.substringAfter("'").substringBefore("'")}.toSortedSet()}")
             val real=problems-known.toSet()
             assertTrue("Texts that overflow, are cut or leave their canvas:\n"+real.joinToString("\n"),real.isEmpty())
+            assertTrue("Texts still in English while the language is Chinese: $englishLeft",englishLeft.isEmpty())
         } finally {
             set(AppLanguageChoice.System)
         }

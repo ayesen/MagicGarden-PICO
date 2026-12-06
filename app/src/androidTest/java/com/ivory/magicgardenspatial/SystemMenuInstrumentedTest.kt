@@ -204,20 +204,25 @@ class SystemMenuInstrumentedTest {
         val bars=main {PanelGrabBar.bars()}
         val live=bars.filterValues {main {it.shown}}
         log("bars shown=${live.keys} all=${bars.keys}")
-        assertTrue("The open Magic Tree panel has its bar",live.keys.any {"Magic" in it})
-        assertTrue("A hidden panel has no bar: ${live.keys}",live.keys.none {"Todo" in it || "Timer" in it || "Popup" in it})
-        for((name,bar) in bars) assertEquals("mark of $name",if(name in live) 1f else 0f,main {bar.revealed},0.001f)
-        // Once a hover is seen, a bar shows only while its own panel is pointed at.
-        val key=live.values.first {"Magic" in it.hoverKey}.hoverKey
-        PanelHover.moved("Shared:Elsewhere",false,SystemClock.uptimeMillis())
-        await("The bar did not fade out without the ray on its panel") {live.values.all {main {it.revealed}==0f}}
-        assertTrue("The bar itself stays a grab target",live.values.all {main {it.shown}})
-        PanelHover.moved(key,false,SystemClock.uptimeMillis())
-        await("The bar did not fade in under the ray") {live.values.first {it.hoverKey==key}.let {main {it.revealed}}==1f}
-        PanelHover.left(key,SystemClock.uptimeMillis())
-        await("The bar did not fade out after the ray left",PanelHover.LINGER_MS+5_000) {live.values.first {it.hoverKey==key}.let {main {it.revealed}}==0f}
-        PanelHover.reset()
-        await("Bars did not return without hover reports") {live.values.all {main {it.revealed}==1f}}
+        // 1.1.0 last round: plant panels have no drag bar in the Workspace either (it was "the open Magic Tree panel has
+        // its bar"). The hover rule below is checked on a bar only when one is shown here (the reward popup's); the
+        // rule itself is covered by the JVM tests of PanelHover.
+        assertTrue("A plant panel has a drag bar in the Workspace: ${live.keys}",live.keys.none {"Magic" in it || "Todo" in it || "Timer" in it})
+        assertTrue("A hidden panel has no bar: ${live.keys}",live.keys.none {"Popup" in it})
+        if(live.isNotEmpty()) {
+            for((name,bar) in bars) assertEquals("mark of $name",if(name in live) 1f else 0f,main {bar.revealed},0.001f)
+            // Once a hover is seen, a bar shows only while its own panel is pointed at.
+            val key=live.values.first().hoverKey
+            PanelHover.moved("Shared:Elsewhere",false,SystemClock.uptimeMillis())
+            await("The bar did not fade out without the ray on its panel") {live.values.all {main {it.revealed}==0f}}
+            assertTrue("The bar itself stays a grab target",live.values.all {main {it.shown}})
+            PanelHover.moved(key,false,SystemClock.uptimeMillis())
+            await("The bar did not fade in under the ray") {live.values.first {it.hoverKey==key}.let {main {it.revealed}}==1f}
+            PanelHover.left(key,SystemClock.uptimeMillis())
+            await("The bar did not fade out after the ray left",PanelHover.LINGER_MS+5_000) {live.values.first {it.hoverKey==key}.let {main {it.revealed}}==0f}
+            PanelHover.reset()
+            await("Bars did not return without hover reports") {live.values.all {main {it.revealed}==1f}}
+        } else log("no drag bar is shown in the Workspace: the hover fade is not exercised here")
 
         // ---- Reset layout returns the button to its default place and saves that.
         tap("Shared");await("Menu for reset") {shared.menuShown() && (enabled(SystemMenuCopy.SETTINGS_DESCRIPTION) || enabled("Reset layout"))}

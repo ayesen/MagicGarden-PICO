@@ -10,6 +10,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.ivory.magicgardenspatial.content.GardenArrivalDiagnostics
 import com.ivory.magicgardenspatial.content.PanelDragDiagnostics
+import com.ivory.magicgardenspatial.content.snapshotObject
 import com.ivory.magicgardenspatial.content.roomgarden.FullEyeHeight
 import com.ivory.magicgardenspatial.content.roomgarden.RoomGardenScene
 import com.ivory.magicgardenspatial.domain.bottle.ProductivityRewardEvent
@@ -138,19 +139,21 @@ class PanelFacingInstrumentedTest {
         await("Inventory did not open") {d.inventoryOpen && main {d.panel?.shown}==true}
         val tray=checkNotNull(d.panel)
         val trayPanel=checkNotNull(main {tray.entity})
-        // Round 8 (2026-12-05): a kept place outside the visible range is not where the tray stays; it glides into
-        // view (ViewFollow.limit) and looks at the head from there. It comes in on the side it was kept at.
+        // 1.1.0 (2026-12-06): no visible range any more. A kept or dragged place less than 60 degrees from the tray's
+        // home direction is where the tray stays, exactly (the old checks waited for it to glide into the range).
         val Follow=com.ivory.magicgardenspatial.domain.model.ViewFollow
         fun trayOffset():com.ivory.magicgardenspatial.domain.model.ViewFollow.Offset {
             val view=main {com.ivory.magicgardenspatial.content.roomgarden.FullHead.viewIn(scene().sessionRoot())}!!
             return Follow.offset(view.first,view.second,main {tray.currentPlace()}!!)
         }
         fun inView(what:String) {
-            await("$what: the tray did not come into view: ${trayOffset()}",15_000) {Follow.visible(trayOffset()) && !d.following}
-            SystemClock.sleep(300)
-            assertTrue("$what: the tray is not in view: ${trayOffset()}",Follow.visible(trayOffset()))
+            val at=main {tray.currentPlace()}!!
+            SystemClock.sleep(1_500)
+            assertFalse("$what: the tray is following",d.following)
+            assertEquals("$what: the tray did not stay where it was put (offset ${trayOffset()})",at,main {tray.currentPlace()}!!)
         }
         inView("opened at a kept place to the side")
+        assertEquals("The tray opens exactly at the kept place",side,main {tray.currentPlace()}!!)
         assertTrue("The tray did not come in on the side it was kept at: ${trayOffset()}",trayOffset().right>0.1f)
         val opened=main {facing(trayPanel,head)}
         assertFaces("tray restored to the side",opened)
@@ -191,25 +194,24 @@ class PanelFacingInstrumentedTest {
         assertTrue("The tray did not reopen on the side it was left at: ${trayOffset()}",trayOffset().right<-0.1f)
         assertFaces("tray reopened at the dragged place",main {facing(checkNotNull(tray.entity),head)})
 
-        // ---- 4. The Magic Tree panel: on its plant, looking at the head; also after its bar is dragged.
-        await("The Magic Tree panel did not appear",120_000) {main {scene().panelBar(SpatialObjectType.MAGIC_TREE)?.shown==true && scene().shownPanel(SpatialObjectType.MAGIC_TREE)!=null}}
+        // ---- 4. The Magic Tree panel: on its plant, looking at the head. v1.1.0: it has no drag bar (the part that
+        // dragged the bar is removed); instead the tree is moved and the panel goes with it, still looking at the head.
+        await("The Magic Tree panel did not appear",120_000) {main {scene().shownPanel(SpatialObjectType.MAGIC_TREE)!=null}}
         val magic=checkNotNull(main {scene().shownPanel(SpatialObjectType.MAGIC_TREE)})
         assertFaces("Magic Tree panel",main {facing(magic,head)})
-        val magicDrag=checkNotNull(PanelDragDiagnostics.drags["Full:Magic"])
-        val tree=main {scene().plant(SpatialObjectType.MAGIC_TREE)!!.root.convertPositionTo(Vector3.ZERO,null)}
-        main {
-            assertTrue(magicDrag.start(scene().panelBar(SpatialObjectType.MAGIC_TREE)!!.entity()))
-            for(step in 1..4) {
-                magicDrag.drag(Vector3(0.22f,0f,0.05f))
-                assertFaces("Magic Tree panel during the drag, step $step",facing(checkNotNull(scene().shownPanel(SpatialObjectType.MAGIC_TREE)),head))
-            }
-            magicDrag.release()
-        }
-        val magicAfter=main {facing(checkNotNull(scene().shownPanel(SpatialObjectType.MAGIC_TREE)),head)}
-        assertFaces("Magic Tree panel after the drag",magicAfter)
-        assertTrue("A panel drag must not move the plant",main {scene().plant(SpatialObjectType.MAGIC_TREE)!!.root.convertPositionTo(Vector3.ZERO,null)}.let {
-            abs(it.x-tree.x)<1e-4f && abs(it.y-tree.y)<1e-4f && abs(it.z-tree.z)<1e-4f})
-        assertFaces("Magic Tree panel bar",main {facing(checkNotNull(scene().panelBar(SpatialObjectType.MAGIC_TREE)!!.entity()),head)}.let {Facing(it.yawOffDeg,0.0,it.rollDeg,0.0,it.at)})
+        assertNull("A plant panel has no drag bar",main {scene().panelBar(SpatialObjectType.MAGIC_TREE)})
+        assertNull("A plant panel has no drag",PanelDragDiagnostics.drags["Full:Magic"])
+        val treeWas=main {scene().plant(SpatialObjectType.MAGIC_TREE)!!.snapshotObject()}
+        val magicWas=main {magic.convertPositionTo(Vector3.ZERO,null)}
+        val treeMoved=treeWas.copy(transform=treeWas.transform.copy(position=treeWas.transform.position.let {com.ivory.magicgardenspatial.domain.model.PotVector(it.x+0.3f,it.y,it.z+0.2f)}))
+        // The host places a released plant and binds its panels again; the turn by no step is that second bind.
+        main {scene().place(treeMoved);scene().turn(treeMoved.id,treeMoved.transform.rotation,0)}
+        SystemClock.sleep(400)
+        val magicNow=main {checkNotNull(scene().shownPanel(SpatialObjectType.MAGIC_TREE)).convertPositionTo(Vector3.ZERO,null)}
+        assertTrue("The panel did not go with its tree: $magicWas -> $magicNow",kotlin.math.hypot(magicNow.x-magicWas.x,magicNow.z-magicWas.z)>0.15f)
+        assertFaces("Magic Tree panel after its tree was moved",main {facing(checkNotNull(scene().shownPanel(SpatialObjectType.MAGIC_TREE)),head)})
+        main {scene().place(treeWas);scene().turn(treeWas.id,treeWas.transform.rotation,0)}
+        SystemClock.sleep(400)
 
         // ---- 5. The Take back button above a tapped item: looks at the head, also after the item is moved.
         await("Missing slot") {

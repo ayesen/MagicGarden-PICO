@@ -44,51 +44,34 @@ class Round8Test {
     private fun side(o: ViewFollow.Offset) = Math.toDegrees(atan2(o.right.toDouble(), o.ahead.toDouble())).toFloat()
     private fun far(o: ViewFollow.Offset) = sqrt(o.right * o.right + o.up * o.up + o.ahead * o.ahead)
     private fun rise(o: ViewFollow.Offset) = Math.toDegrees(Math.asin((o.up / far(o)).toDouble())).toFloat()
-    @Test fun anOffsetInsideTheVisibleRangeIsKept() {
-        for (o in listOf(ViewFollow.TOOLS, ViewFollow.Offset(0.15f, -0.1f, 0.8f), ViewFollow.Offset(-0.12f, 0.1f, 0.85f), ViewFollow.Offset(0f, 0f, 0.5f), ViewFollow.Offset(0f, 0f, 0.9f))) {
-            assertSame("$o", o, ViewFollow.limit(o)); assertTrue(ViewFollow.visible(o))
+    // 1.1.0 (2026-12-06): the visible range (limit, visible and its four numbers) is gone; its three tests are
+    // replaced by these two. The follow rule itself is tested in Round7Test.
+    @Test fun theHomePlaceIsBelowTheViewCentreLikeATrayAtChestHeight() {
+        for (o in listOf(ViewFollow.HOME, ViewFollow.MENU_HOME, ViewFollow.TOOLS)) {
+            assertTrue("$o below eye level by 25 to 30 degrees: ${rise(o)}", rise(o) in -30f..-25f)
+            assertTrue("$o is ${far(o)} m away", far(o) in 0.6f..0.7f); assertTrue(o.ahead > 0f)
         }
+        assertEquals(0f, side(ViewFollow.HOME), 0f); assertSame(ViewFollow.HOME, ViewFollow.TOOLS); assertTrue(ViewFollow.TOOLS_FOLLOW)
+        assertTrue("the star button is beside the 0.60 m tray", ViewFollow.MENU_HOME.right >= 0.30f + 0.05f)
+        assertEquals(60f, ViewFollow.TURN_DEG, 0f); assertEquals(500L, ViewFollow.HOLD_MS)
+        val p = ViewFollow.place(v(1f, 1.5f, 2f), v(1f, 0f, 0f), ViewFollow.HOME)
+        assertEquals(1f + ViewFollow.HOME.ahead, p.x, 1e-4f); assertEquals(2f, p.z, 1e-4f); assertEquals(1.5f + ViewFollow.HOME.up, p.y, 1e-4f)
     }
-    @Test fun anOffsetOutsideIsBroughtToTheEdgeOfTheVisibleRange() {
-        val outside = listOf(ViewFollow.Offset(1.0f, -0.5f, 0.2f), ViewFollow.Offset(0f, 0f, -1f), ViewFollow.Offset(0f, 1.5f, 0.5f), ViewFollow.Offset(0.35f, -0.2f, 1.4f),
-            ViewFollow.Offset(0f, 0f, 0.1f), ViewFollow.Offset(-3f, -3f, -3f), ViewFollow.Offset(0f, 0f, 0f), ViewFollow.Offset(Float.NaN, 0f, 1f))
-        for (o in outside) {
-            val l = ViewFollow.limit(o)
-            assertFalse("$o", ViewFollow.visible(o))
-            assertTrue("$o -> $l side", abs(side(l)) <= ViewFollow.MAX_SIDE_DEG + 0.01f)
-            assertTrue("$o -> $l rise", abs(rise(l)) <= ViewFollow.MAX_UP_DEG + 0.01f)
-            assertTrue("$o -> $l far", far(l) in ViewFollow.NEAR_M - 1e-3f..ViewFollow.FAR_M + 1e-3f)
-            assertTrue("$o -> $l ahead", l.ahead > 0f)
-            assertTrue(ViewFollow.visible(l))
-        }
-        // The halved range of 2026-12-06, and offsets that were inside the old one.
-        assertEquals(15f, ViewFollow.MAX_SIDE_DEG, 0f); assertEquals(10f, ViewFollow.MAX_UP_DEG, 0f); assertEquals(0.5f, ViewFollow.NEAR_M, 0f); assertEquals(0.9f, ViewFollow.FAR_M, 0f)
-        for (o in listOf(ViewFollow.Offset(0.3f, -0.2f, 0.8f), ViewFollow.Offset(0f, -0.25f, 0.85f), ViewFollow.Offset(0f, 0f, 0.4f), ViewFollow.Offset(0f, 0f, 1.2f))) assertFalse("$o", ViewFollow.visible(o))
-        // The usual menu place (1.4 m ahead, 0.35 m right) keeps its direction and comes to 0.9 m.
-        val menu = ViewFollow.limit(ViewFollow.Offset(0.35f, -0.2f, 1.4f))
-        assertEquals(0.9f, far(menu), 1e-3f); assertEquals(side(ViewFollow.Offset(0.35f, -0.2f, 1.4f)), side(menu), 0.01f)
-    }
-    @Test fun aPanelLeftOutsideTheVisibleRangeGlidesBackInAtOnceAndStaysThere() {
+    @Test fun aPanelDraggedAnywhereIsNotBroughtBackWhileTheFacingIsTheSame() {
         val head = v(0f, 1.5f, 0f); val forward = v(0f, 0f, -1f)
-        val follower = ViewFollow.Follower()
-        var at = ViewFollow.place(head, forward, ViewFollow.Offset(1.0f, -0.5f, 0.2f)) // dragged far to the right, low and near
-        var now = 0L; var moved = 0
-        repeat(200) { now += 16; follower.step(at, head, forward, now, 16)?.let { at = it; moved++ } }
-        assertTrue("it moved", moved > 3); assertFalse(follower.moving)
-        val rest = ViewFollow.offset(head, forward, at)
-        assertTrue("inside now: $rest", ViewFollow.visible(rest))
-        // Nothing more happens while the view is still.
-        repeat(100) { now += 16; assertNull(follower.step(at, head, forward, now, 16)) }
-        // A panel that is inside is not moved by taking its offset.
-        val inside = ViewFollow.Follower(); val place = ViewFollow.place(head, forward, ViewFollow.TOOLS)
-        repeat(50) { now += 16; assertNull(inside.step(place, head, forward, now, 16)) }
-        assertEquals(ViewFollow.TOOLS.ahead, inside.offset!!.ahead, 1e-4f)
-    }
-    @Test fun theToolPanelStartsStraightAheadBelowEyeLevelWithinReach() {
-        val o = ViewFollow.TOOLS
-        assertEquals(0f, o.right, 0f); assertTrue(o.up < 0f); assertTrue(ViewFollow.visible(o)); assertTrue(ViewFollow.TOOLS_FOLLOW)
-        val p = ViewFollow.place(v(1f, 1.5f, 2f), v(1f, 0f, 0f), o)
-        assertEquals(1f + o.ahead, p.x, 1e-4f); assertEquals(2f, p.z, 1e-4f); assertEquals(1.5f + o.up, p.y, 1e-4f)
+        var now = 0L
+        for (o in listOf(ViewFollow.Offset(1.0f, -0.5f, 0.7f), ViewFollow.Offset(-0.9f, 0.6f, 0.6f), ViewFollow.Offset(0f, 0.9f, 0.3f), ViewFollow.Offset(0.2f, 0f, 2.5f), ViewFollow.Offset(0f, -1.2f, 0.2f))) {
+            val follower = ViewFollow.Follower(); val at = ViewFollow.place(head, forward, o)
+            assertTrue("$o", ViewFollow.turn(head, at, ViewFollow.place(head, forward, ViewFollow.HOME)) <= ViewFollow.TURN_DEG)
+            repeat(200) { now += 16; assertNull("$o", follower.step(at, head, forward, now, 16)) }
+        }
+        // Behind the player (dragged there, or left there by a turn): it comes home.
+        val follower = ViewFollow.Follower(); var at = ViewFollow.place(head, forward, ViewFollow.Offset(0.3f, 0f, -0.8f)); var moved = 0
+        repeat(300) { now += 16; follower.step(at, head, forward, now, 16)?.let { at = it; moved++ } }
+        assertTrue(moved > 3); assertFalse(follower.moving)
+        assertEquals(0f, ViewFollow.run { dist(at, ViewFollow.place(head, forward, ViewFollow.HOME)) }, 1e-3f)
+        // Straight above or below the head there is no direction to compare: it stays.
+        assertEquals(0f, ViewFollow.turn(head, v(0f, 0.5f, 0.01f), v(0f, 1.2f, -0.577f)), 0f)
     }
 
     // ---- Item 6

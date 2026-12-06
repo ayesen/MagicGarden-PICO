@@ -11,10 +11,12 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.ivory.magicgardenspatial.content.GardenInputDiagnostics
 import com.ivory.magicgardenspatial.content.PanelDragDiagnostics
 import com.ivory.magicgardenspatial.content.roomgarden.RoomGardenScene
+import com.ivory.magicgardenspatial.content.snapshotObject
 import com.ivory.magicgardenspatial.data.repository.PanelOffsetsFile
 import com.ivory.magicgardenspatial.domain.model.*
 import com.ivory.magicgardenspatial.platform.SpatialApplication
 import com.pico.spatial.core.ecs.Entity
+import com.ivory.magicgardenspatial.content.transform
 import com.pico.spatial.core.math.Vector3
 import java.io.File
 import java.security.MessageDigest
@@ -72,97 +74,143 @@ class PanelLayoutInstrumentedTest {
     private fun near(a:Vector3,b:Vector3,tolerance:Float=0.002f)=abs(a.x-b.x)<tolerance && abs(a.y-b.y)<tolerance && abs(a.z-b.z)<tolerance
     private fun isolated() = check(app.filesDir.canonicalPath.startsWith(context.cacheDir.canonicalPath+"/ui-qa-")) {"Refuse to test against player saves"}
 
-    @Test fun workspacePanelsMoveByTheirBarStayOnThePlantAndReset() {
+    /**
+     * 1.1.0 last round (owner, after the headset test): in the Workspace a plant panel is not movable either. No drag
+     * bar, no drag; an offset saved by an earlier version is ignored and stays in the file, also after Reset layout;
+     * through a full turn of each plant in 10 degree steps, at its place and after a move, the panel is clear of the
+     * turned model, inside the volume and faces the front. Replaces the test that dragged the Magic Tree's panel by
+     * its bar (workspacePanelsMoveByTheirBarStayOnThePlantAndReset).
+     */
+    @Test fun workspacePlantPanelsAreFixedClearOfTheirPlantInsideTheVolumeAndResetKeepsTheFile() {
         isolated()
+        val old=PanelKey.entries.associateWith {PanelOffset(0.06f,0.04f,0.03f)}
+        old.forEach {(key,offset) -> app.panelLayout.set(PanelSpace.Shared,key,offset)}
+        fun kept()=saved().let {loaded -> loaded is PanelOffsetsFile.Loaded.Saved && old.all {(key,offset) -> loaded.offsets[PanelSpace.Shared,key]==offset}}
+        await("The earlier offsets were not saved") {kept()}
         context.startActivity(context.packageManager.getLaunchIntentForPackage(context.packageName)!!)
         await("Menu did not show Reset layout") {nodes().any {matches(it,"Reset layout")} && nodes().any {matches(it,"Enter Garden")} && nodes().any {matches(it,"Sound: On")}}
         val scene=checkNotNull(GardenInputDiagnostics.scene?.get())
-        await("The Magic Tree panel bar did not appear",120_000) {main {scene.panelBar(PanelKey.Magic)?.shown==true}}
+        await("The Magic Tree panel did not appear",120_000) {main {scene.shownPanel(PanelKey.Magic)!=null}}
         SystemClock.sleep(1_500)
-        val drag=checkNotNull(PanelDragDiagnostics.drags["Shared:Magic"])
-        val tree=checkNotNull(main {scene.magicTree()})
-        val bar=checkNotNull(main {scene.panelBar(PanelKey.Magic)?.entity()})
-        val before=otherSaves()
-        val plantAt=main {world(tree.root)};val barAt=main {world(bar)}
-        // Only the bar starts a drag: the plant, and a press that is not on the bar, do not.
-        assertFalse(main {drag.start(tree.root)});assertFalse(main {drag.start(null)});assertFalse(drag.dragging)
-        assertNull("The bar is not a plant target",main {scene.resolve(bar)})
-        assertTrue(main {drag.start(bar)})
-        main {drag.drag(Vector3(-0.03f,0.02f,0.01f))}
-        val movedBar=main {world(bar)}
-        assertFalse("The panel bar did not move",near(barAt,movedBar))
-        assertTrue("The plant must not move",near(plantAt,main {world(tree.root)},0.0005f))
-        // A long drag stays inside the volume.
-        main {drag.drag(Vector3(5f,5f,5f))}
-        val offset=main {scene.panelOffset(PanelKey.Magic)}
-        assertTrue("A panel dragged far stays near: $offset",abs(offset.x)<1f && abs(offset.y)<1f && abs(offset.z)<1f)
-        main {drag.drag(Vector3(-5f,-5f,-5f));drag.drag(Vector3(0.04f,0.03f,0.02f));drag.release()}
-        val kept=main {scene.panelOffset(PanelKey.Magic)}
-        assertFalse(kept.zero)
-        await("The Workspace offset was not saved") {saved().let {it is PanelOffsetsFile.Loaded.Saved && it.offsets[PanelSpace.Shared,PanelKey.Magic]!=PanelOffset.Zero}}
-        assertEquals("Only the Workspace entry is written",PanelOffset.Zero,saved().offsets[PanelSpace.Full,PanelKey.Magic])
-        // The panel is still a child of its plant, so it follows the plant.
-        assertTrue(main {var node:Entity?=bar;var found=false;while(node!=null) {if(node===tree.root) found=true;node=node.getParent()};found})
-        SystemClock.sleep(600)
-        assertEquals("The offset survives a refresh",kept,main {scene.refreshTimerPanel();scene.panelOffset(PanelKey.Magic)})
-        assertEquals("No other save changed by dragging",before,otherSaves())
+        val before=quietSaves()
+        val types=mapOf(PanelKey.Magic to SpatialObjectType.MAGIC_TREE,PanelKey.Todo to SpatialObjectType.TODO_TREE,PanelKey.Timer to SpatialObjectType.TOMATO_CLOCK)
+            .filterValues {main {scene.plantInstance(it)?.root?.enabled==true}}
+        assertTrue("The Magic Tree is in the Workspace",PanelKey.Magic in types)
+        fun log(text:String)=android.util.Log.i("MagicGardenInput","PANEL_LAYOUT_TEST space=Shared $text")
+        var checked=0
+        for((key,type) in types) {
+            val plant=checkNotNull(main {scene.plantInstance(type)})
+            // Open the plant's panel (the tree's is shown at once; the two small plants' with a tap).
+            if(main {scene.shownPanel(key)}==null) main {scene.dispatchPlantPress();scene.dispatchPlantTap(plant.root)}
+            await("The $type panel did not appear") {main {scene.shownPanel(key)!=null && scene.panelClearance(key)!=null}}
+            SystemClock.sleep(500)
+            val panel=checkNotNull(main {scene.shownPanel(key)})
+            // No bar, no drag, no offset.
+            assertNull("$type has a drag bar",main {scene.panelBar(key)})
+            assertTrue("The saved offset of $type was applied",main {scene.panelOffset(key).zero})
+            val drag=PanelDragDiagnostics.drags["Shared:${key.name}"]
+            if(drag!=null) {assertFalse("A press on the panel started a drag",main {drag.start(panel)});assertFalse(main {drag.start(plant.root)});assertFalse(drag.dragging)}
+            val at=main {world(panel)}
+            main {scene.dragPanel(key,Vector3(0.05f,0.03f,0.01f))}
+            SystemClock.sleep(200)
+            assertTrue("A drag report moved the $type panel",near(at,main {world(panel)},0.0005f))
+            assertTrue("The panel is a child of its plant",main {var node:Entity?=panel;var found=false;while(node!=null) {if(node===plant.root) found=true;node=node.getParent()};found})
+            // A full turn in 10 degree steps: clear of the turned model, inside the volume, facing the front.
+            val base=main {plant.snapshotObject()}
+            fun turnRound(what:String):Pair<Float,Float> {
+                var clear=Float.MAX_VALUE;var inside=Float.MAX_VALUE;var steps=0
+                for(step in 1..36) {
+                    // A turn the volume has no room for changes nothing (the rotate bar's rule): that step is not a new state.
+                    if(main {scene.turn(type,base.transform.rotation,step)}==null) continue
+                    SystemClock.sleep(40);steps++
+                    val shown=checkNotNull(main {scene.shownPanel(key)}) {"$type $what step=$step: the panel is not shown"}
+                    val c=checkNotNull(main {scene.panelClearance(key)});val i=checkNotNull(main {scene.panelInside(key)})
+                    assertTrue("$type $what step=$step (x10 degrees): the panel meets its plant, clearance=$c",c>=0.004f)
+                    assertTrue("$type $what step=$step (x10 degrees): the panel leaves the volume by ${-i} m",i>=0f)
+                    val origin=main {world(shown)};val out=main {shown.convertPositionTo(Vector3(0f,0f,1f),null)}
+                    val n=Vector3(out.x-origin.x,out.y-origin.y,out.z-origin.z).let {it*(1f/it.length())}
+                    val front=main {val o=scene.volumeRoot()!!;val a=o.convertPositionTo(Vector3.ZERO,null);val b=o.convertPositionTo(Vector3(0f,0f,1f),null);Vector3(b.x-a.x,b.y-a.y,b.z-a.z).let {it*(1f/it.length())}}
+                    assertTrue("$type $what step=$step: the panel does not face the front of the volume: $n",n.x*front.x+n.y*front.y+n.z*front.z>0.999f)
+                    clear=minOf(clear,c);inside=minOf(inside,i)
+                }
+                assertTrue("$type $what: too few turns had room ($steps)",steps>=18)
+                main {scene.turn(type,base.transform.rotation,0)}
+                return clear to inside
+            }
+            val (clear,inside)=turnRound("at its place")
+            // Moved (the host moves a plant's root and refreshes the panels, as a drag does): the panel goes with it.
+            val root=plant.root;val p0=main {root.transform().position}
+            val panelWas=main {world(panel)}
+            main {root.transform().setPosition(Vector3(p0.x-0.05f,p0.y,p0.z-0.04f));scene.refreshTimerPanel()}
+            SystemClock.sleep(200)
+            val panelNow=main {world(checkNotNull(scene.shownPanel(key)))}
+            assertTrue("$type panel did not go with its plant: $panelWas -> $panelNow",kotlin.math.hypot(panelNow.x-panelWas.x,panelNow.z-panelWas.z)>0.02f)
+            val (clearMoved,insideMoved)=turnRound("moved")
+            main {root.transform().setPosition(p0);scene.turn(type,base.transform.rotation,0);scene.refreshTimerPanel()}
+            SystemClock.sleep(200)
+            log("type=$type worstClearance=$clear worstInside=$inside moved: worstClearance=$clearMoved worstInside=$insideMoved")
+            checked++
+            if(key!=PanelKey.Magic) {main {scene.dispatchPlantPress();scene.dispatchPlantTap(plant.root)};SystemClock.sleep(400)}
+        }
+        // Reset layout still works for the rest, and leaves the saved offsets and every other save alone.
         val resets=PanelDragDiagnostics.resetCount.get()
         click("Reset layout")
         await("Reset layout did not run") {PanelDragDiagnostics.resetCount.get()>resets}
-        await("Reset layout did not clear the Workspace offsets") {app.panelLayout.state.value.reset(PanelSpace.Full)==PanelOffsets() && main {scene.panelOffset(PanelKey.Magic).zero}}
-        await("The reset was not saved") {saved().let {it is PanelOffsetsFile.Loaded.Saved && it.offsets[PanelSpace.Shared,PanelKey.Magic].zero}}
-        await("The bar did not return") {near(barAt,main {world(bar)},0.003f)}
-        assertTrue("Reset layout must not move a plant",near(plantAt,main {world(tree.root)},0.0005f))
-        assertEquals("Reset layout must not touch progress or any other save",before,otherSaves())
+        SystemClock.sleep(800)
+        assertTrue("Reset layout changed the saved offsets of an earlier version",kept())
+        assertEquals("Reset layout or the checks changed a save",before,quietSaves())
         assertTrue(nodes().any {matches(it,"Enter Garden")} && nodes().any {matches(it,"Sound: On")})
-        android.util.Log.i("MagicGardenInput","PANEL_LAYOUT_TEST space=Shared kept=$kept bar=$barAt moved=$movedBar files=${before.size}")
+        log("done checked=$checked types=${types.values}")
     }
 
-    @Test fun gardenPanelsMoveByTheirBarAreSavedPerSpaceAndReset() {
+    /**
+     * v1.1.0 (2026-12-06): in the garden a plant panel is not movable. It has no drag bar and no drag; an offset
+     * saved by an earlier version is ignored and stays in the file, also after Reset layout; a placement that meets
+     * a value that is not a number keeps the panel where it was. Reset layout still resets the Ivy toolbar.
+     * Replaces the two tests that dragged garden plant panels (saved per space; out of reach or not a number).
+     */
+    @Test fun gardenPlantPanelsAreFixedIgnoreSavedOffsetsAndResetKeepsTheFile() {
         isolated()
+        val old=PanelKey.entries.associateWith {PanelOffset(0.2f,0.1f,0.05f)}
+        old.forEach {(key,offset) -> app.panelLayout.set(PanelSpace.Full,key,offset)}
+        fun kept()=saved().let {loaded -> loaded is PanelOffsetsFile.Loaded.Saved && old.all {(key,offset) -> loaded.offsets[PanelSpace.Full,key]==offset}}
+        await("The earlier offsets were not saved") {kept()}
         context.startActivity(context.packageManager.getLaunchIntentForPackage(context.packageName)!!)
         await("Menu did not appear") {nodes().any {matches(it,"Enter Garden")}}
         click("Enter Garden")
         await("Garden menu did not show Reset layout",120_000) {nodes().any {matches(it,"Back to Workspace")} && nodes().any {matches(it,"Reset layout")} && nodes().any {matches(it,"Music: On")}}
         await("The garden scene did not appear") {RoomGardenScene.current!=null}
         val scene=checkNotNull(RoomGardenScene.current)
-        await("The Magic Tree panel bar did not appear",180_000) {main {scene.panelBar(SpatialObjectType.MAGIC_TREE)?.shown==true}}
+        await("The Magic Tree panel did not appear",180_000) {main {scene.shownPanel(SpatialObjectType.MAGIC_TREE)!=null}}
         val before=quietSaves()
-        val types=main {listOf(SpatialObjectType.MAGIC_TREE,SpatialObjectType.TODO_TREE,SpatialObjectType.TOMATO_CLOCK).filter {scene.panelBar(it)?.shown==true}}
+        val types=main {listOf(SpatialObjectType.MAGIC_TREE,SpatialObjectType.TODO_TREE,SpatialObjectType.TOMATO_CLOCK).filter {scene.shownPanel(it)!=null}}
         assertTrue(SpatialObjectType.MAGIC_TREE in types)
         val plants=main {types.associateWith {world(checkNotNull(scene.plant(it)).root)}}
-        val bars=main {types.associateWith {world(checkNotNull(scene.panelBar(it)?.entity()))}}
-        for((index,type) in types.withIndex()) {
+        fun finite(v:Vector3)=v.x.isFinite() && v.y.isFinite() && v.z.isFinite()
+        for(type in types) {
             val key=checkNotNull(PanelKey.of(type))
-            val drag=checkNotNull(PanelDragDiagnostics.drags["Full:${key.name}"])
-            val plant=checkNotNull(main {scene.plant(type)});val bar=checkNotNull(main {scene.panelBar(type)?.entity()})
-            val panel=checkNotNull(main {scene.shownPanel(type)})
-            val panelAt=main {world(panel)}
-            assertNull("The bar is not a plant target",main {scene.resolve(bar)})
-            assertFalse("A plant does not start a panel drag",main {drag.start(plant.root)})
-            assertFalse("The panel canvas does not start a panel drag",main {drag.start(panel)})
-            assertTrue(main {drag.start(bar)})
-            // Final (2026-12-06): a panel stays within 0.3 m of its plant, so the drags are small enough to be free.
-            val delta=Vector3(0.08f+0.02f*index,0.05f,0.05f)
-            main {drag.drag(delta);drag.release()}
-            val now=main {world(panel)}
-            assertTrue("$type panel moved by ${Vector3(now.x-panelAt.x,now.y-panelAt.y,now.z-panelAt.z)}",near(Vector3(panelAt.x+delta.x,panelAt.y+delta.y,panelAt.z+delta.z),now,0.004f))
-            // The bar is fixed under its panel and turned with it. A moved panel turns to the head again (panel
-            // facing), so the bar swings a little with it: it keeps its distance to the panel and moves by about the drag.
-            val barNow=main {world(bar)};val barWas=bars.getValue(type)
-            fun gap(a:Vector3,b:Vector3)=kotlin.math.sqrt((a.x-b.x)*(a.x-b.x)+(a.y-b.y)*(a.y-b.y)+(a.z-b.z)*(a.z-b.z))
-            val what="$type bar was $barWas is $barNow delta=$delta panel was $panelAt is $now"
-            assertEquals("The bar stays fixed to its panel: $what",gap(barWas,panelAt),gap(barNow,now),0.002f)
-            assertTrue("The bar stays under its panel: $what",barNow.y<now.y)
-            assertTrue("The bar moves with its panel: $what",near(Vector3(barWas.x+delta.x,barWas.y+delta.y,barWas.z+delta.z),barNow,0.03f))
-            assertTrue("The plant must not move",near(plants.getValue(type),main {world(plant.root)},0.0005f))
-            await("The $type offset was not saved") {saved().let {it is PanelOffsetsFile.Loaded.Saved && abs(it.offsets[PanelSpace.Full,key].x-delta.x)<0.002f && abs(it.offsets[PanelSpace.Full,key].z-delta.z)<0.002f}}
-            assertEquals("The Workspace entry is not written",PanelOffset.Zero,saved().offsets[PanelSpace.Shared,key])
+            val plant=checkNotNull(main {scene.plant(type)});val panel=checkNotNull(main {scene.shownPanel(type)})
+            assertNull("$type has a drag bar",main {scene.panelBar(type)})
+            assertNull("$type has a panel drag",PanelDragDiagnostics.drags["Full:${key.name}"])
+            assertTrue("The saved offset of $type was applied",main {scene.panelOffset(type).zero})
+            val tether=main {scene.panelTether(type)}
+            assertTrue("$type panel is $tether m from its plant",tether!=null && tether<=PanelTether.LIMIT_M+0.03f)
             assertTrue("The panel is a child of its plant",main {var node:Entity?=panel;var found=false;while(node!=null) {if(node===plant.root) found=true;node=node.getParent()};found})
+            val at=main {world(panel)}
+            main {scene.dragPanel(type,Vector3(0.1f,0.05f,0f));scene.panelDragEnded(type)}
+            SystemClock.sleep(300)
+            assertTrue("A drag report moved the $type panel",near(at,main {world(panel)},0.0005f))
+            // A placement that meets a value that is not a number: the panel keeps its place.
+            val recovered=PanelDragDiagnostics.recoveries.get()
+            main {scene.faultOnce=type;scene.turn(plant.id,plant.snapshotObject().transform.rotation,0)}
+            assertNull("The fault was not met",main {scene.faultOnce})
+            assertTrue(PanelDragDiagnostics.recoveries.get()>recovered)
+            await("$type panel left its place after a value that is not a number") {main {finite(world(panel)) && near(at,world(panel),0.004f)}}
         }
-        // The saved offset is what the next bind uses (the scene update runs after the save).
-        SystemClock.sleep(800)
-        assertTrue(main {abs(scene.panelOffset(SpatialObjectType.MAGIC_TREE).x-0.08f)<0.002f})
+        val bars=main {val found=mutableListOf<String>()
+            fun visit(e:Entity) {if(e.getName().let {it.startsWith("Room") && it.endsWith("PanelBar")}) found+=e.getName();e.getChildren().forEach(::visit)}
+            checkNotNull(scene.plant(SpatialObjectType.MAGIC_TREE)).root.getParent()?.let(::visit);found}
+        assertTrue("Plant panel bars in the scene: $bars",bars.isEmpty())
         // Ivy toolbar: moved by its bar, remembered for this app run only.
         val toolbar=checkNotNull(PanelDragDiagnostics.drags["Full:Toolbar"])
         val toolbarBar=main {scene.let {_ -> var found:Entity?=null
@@ -176,104 +224,16 @@ class PanelLayoutInstrumentedTest {
             assertNotNull("The toolbar place is kept for this run",app.panelLayout.toolbar)
             assertFalse("The toolbar place is not written to the offsets file",File(app.filesDir,PanelOffsetsFile.FILE).readText().contains("toolbar"))
         } else android.util.Log.w("MagicGardenInput","PANEL_LAYOUT_TEST toolbar bar not shown; toolbar drag not exercised")
-        assertEquals("No other save changed by dragging",before,otherSaves())
+        assertEquals("No other save changed",before,otherSaves())
         val resets=PanelDragDiagnostics.resetCount.get()
         click("Reset layout")
         await("Reset layout did not run") {PanelDragDiagnostics.resetCount.get()>resets}
-        await("Reset layout did not clear the garden offsets") {main {types.all {scene.panelOffset(it).zero}} && app.panelLayout.toolbar==null}
-        await("The reset was not saved") {saved().let {loaded -> loaded is PanelOffsetsFile.Loaded.Saved && PanelKey.entries.all {loaded.offsets[PanelSpace.Full,it].zero}}}
-        await("The bars did not return") {main {types.all {near(bars.getValue(it),world(checkNotNull(scene.panelBar(it)?.entity())),0.004f)}}}
+        await("Reset layout did not reset the Ivy toolbar") {app.panelLayout.toolbar==null}
+        SystemClock.sleep(1_000)
+        assertTrue("Reset layout changed the offsets saved by an earlier version",kept() && old.all {(key,offset) -> app.panelLayout.state.value[PanelSpace.Full,key]==offset})
         for(type in types) assertTrue("Reset layout must not move $type",near(plants.getValue(type),main {world(checkNotNull(scene.plant(type)).root)},0.0005f))
         assertEquals("Reset layout must not touch progress or any other save",before,otherSaves())
-        android.util.Log.i("MagicGardenInput","PANEL_LAYOUT_TEST space=Full types=$types toolbar=${toolbarBar!=null} files=${before.size}")
-        click("Back to Workspace")
-        await("Workspace did not return",120_000) {nodes().any {matches(it,"Enter Garden")}}
-    }
-    /**
-     * Headset round 2026-12-03: a garden panel that is out of the player's reach, or whose place is not a number,
-     * goes back to its default place on its plant; a drag cannot carry it out of reach; Reset layout brings every
-     * panel back. The far and not-a-number places are forced (no drag and no save file can produce them).
-     */
-    @Test fun gardenPanelsOutOfReachOrNotANumberGoBackToTheirPlantAndResetRestoresAll() {
-        isolated()
-        context.startActivity(context.packageManager.getLaunchIntentForPackage(context.packageName)!!)
-        await("Menu did not appear") {nodes().any {matches(it,"Enter Garden")}}
-        click("Enter Garden")
-        await("Garden menu did not show Reset layout",120_000) {nodes().any {matches(it,"Back to Workspace")} && nodes().any {matches(it,"Reset layout")}}
-        await("The garden scene did not appear") {RoomGardenScene.current!=null}
-        val scene=checkNotNull(RoomGardenScene.current)
-        await("The Magic Tree panel bar did not appear",180_000) {main {scene.panelBar(SpatialObjectType.MAGIC_TREE)?.shown==true}}
-        SystemClock.sleep(1500)
-        val before=quietSaves()
-        val types=main {listOf(SpatialObjectType.MAGIC_TREE,SpatialObjectType.TODO_TREE,SpatialObjectType.TOMATO_CLOCK).filter {scene.panelBar(it)?.shown==true}}
-        assertTrue(SpatialObjectType.MAGIC_TREE in types)
-        val owner=checkNotNull(main {checkNotNull(scene.plant(SpatialObjectType.MAGIC_TREE)).root.getParent()})
-        fun at(e:Entity):Vector3=e.convertPositionTo(Vector3.ZERO,owner)
-        fun finite(v:Vector3)=v.x.isFinite() && v.y.isFinite() && v.z.isFinite()
-        fun pot(v:Vector3)=PotVector(v.x,v.y,v.z)
-        val head=checkNotNull(main {scene.headPlace()})
-        val plants=main {types.associateWith {at(checkNotNull(scene.plant(it)).root)}}
-        val defaults=main {types.associateWith {at(checkNotNull(scene.shownPanel(it)))}}
-        for(type in types) assertTrue("$type starts at its default place",main {scene.panelOffset(type).zero})
-        fun back(type:SpatialObjectType,what:String) {
-            await("$type panel did not go back to its plant after $what") {main {
-                val panel=scene.shownPanel(type)
-                panel!=null && finite(at(panel)) && near(defaults.getValue(type),at(panel),0.004f) && scene.panelOffset(type).zero &&
-                    scene.panelBar(type)?.entity()?.let {finite(at(it))}==true}}
-            await("The recovery of $type after $what was not saved") {saved().let {it is PanelOffsetsFile.Loaded.Saved && it.offsets[PanelSpace.Full,checkNotNull(PanelKey.of(type))].zero} ||
-                !File(app.filesDir,PanelOffsetsFile.FILE).exists()}
-        }
-        for(type in types) {
-            val key=checkNotNull(PanelKey.of(type))
-            // ---- 1. Forced 30 m away.
-            var recovered=PanelDragDiagnostics.recoveries.get()
-            main {scene.forcePanelOffset(type,Vector3(0f,0f,-30f))}
-            back(type,"a forced far place")
-            assertTrue("The far place of $type was not reported as recovered",PanelDragDiagnostics.recoveries.get()>recovered)
-            // ---- 2. Forced to a place that is not a number.
-            recovered=PanelDragDiagnostics.recoveries.get()
-            // The SDK's vector cannot hold such a value (it throws), so the placement itself is made to meet one.
-            main {scene.faultOnce=type;scene.forcePanelOffset(type,Vector3(0.25f,0.1f,0f))}
-            assertNull("The fault was not met",main {scene.faultOnce})
-            back(type,"a place that is not a number")
-            assertTrue(PanelDragDiagnostics.recoveries.get()>recovered)
-            // ---- 3. A saved place at the limit of the file (1.5 m on every axis) that is out of reach when it is applied.
-            val corner=PanelOffset(1.5f,-1.5f,-1.5f)
-            val place=defaults.getValue(type).let {PotVector(it.x+corner.x,it.y+corner.y,it.z+corner.z)}
-            if(PanelReach.lost(place,head,pot(defaults.getValue(type)))) {
-                recovered=PanelDragDiagnostics.recoveries.get()
-                app.panelLayout.set(PanelSpace.Full,key,corner)
-                back(type,"a saved place out of reach")
-                assertTrue(PanelDragDiagnostics.recoveries.get()>recovered)
-            } else android.util.Log.w("MagicGardenInput","PANEL_REACH_TEST type=$type corner within reach; saved-place case not exercised")
-            // ---- 4. A drag away from the player stops at the edge of the reach and stays there (it is not sent back).
-            val drag=checkNotNull(PanelDragDiagnostics.drags["Full:${key.name}"])
-            val bar=checkNotNull(main {scene.panelBar(type)?.entity()})
-            val panel=checkNotNull(main {scene.shownPanel(type)})
-            val away=defaults.getValue(type).let {d -> val x=d.x-head.x;val z=d.z-head.z;val n=kotlin.math.hypot(x,z).coerceAtLeast(1e-3f);Vector3(x/n*0.4f,0f,z/n*0.4f)}
-            val clamps=PanelDragDiagnostics.clamps.get()
-            assertTrue(main {drag.start(bar)})
-            main {repeat(6) {drag.drag(away)};drag.release()}
-            val dragged=main {at(panel)}
-            val allowed=PanelReach.far(head,pot(defaults.getValue(type)))
-            val distance=PanelReach.distance(pot(dragged),head)
-            android.util.Log.i("MagicGardenInput","PANEL_REACH_TEST type=$type default=${defaults.getValue(type)} dragged=$dragged distance=$distance allowed=$allowed head=$head")
-            assertTrue("$type panel was dragged out of reach: $distance > $allowed",distance<=allowed+0.02f)
-            assertTrue("The drag was not pulled back",PanelDragDiagnostics.clamps.get()>clamps)
-            assertFalse("A drag to the edge of the reach is kept",main {scene.panelOffset(type).zero})
-            SystemClock.sleep(500)
-            assertFalse("A panel at the edge of the reach is not sent back",main {scene.panelOffset(type).zero})
-            assertTrue("The plant must not move",near(plants.getValue(type),main {at(checkNotNull(scene.plant(type)).root)},0.0005f))
-        }
-        // ---- 5. Reset layout brings every panel back, also one whose place the scene holds but the file does not.
-        main {scene.forcePanelOffset(types.first(),Vector3(0.2f,0.1f,0f))}
-        val resets=PanelDragDiagnostics.resetCount.get()
-        click("Reset layout")
-        await("Reset layout did not run") {PanelDragDiagnostics.resetCount.get()>resets}
-        for(type in types) back(type,"Reset layout")
-        for(type in types) assertTrue("Nothing here may move $type",near(plants.getValue(type),main {at(checkNotNull(scene.plant(type)).root)},0.0005f))
-        assertEquals("No other save changed",before,otherSaves())
-        android.util.Log.i("MagicGardenInput","PANEL_REACH_TEST_DONE types=$types recoveries=${PanelDragDiagnostics.recoveries.get()} clamps=${PanelDragDiagnostics.clamps.get()}")
+        android.util.Log.i("MagicGardenInput","PANEL_LAYOUT_TEST space=Full fixed types=$types toolbar=${toolbarBar!=null} files=${before.size}")
         click("Back to Workspace")
         await("Workspace did not return",120_000) {nodes().any {matches(it,"Enter Garden")}}
     }

@@ -51,7 +51,9 @@ class SpatialApplication : Application() {
     private val placementStores=mutableMapOf<String,PlantPlacementStores>()
     @Synchronized fun plantPlacements(services:GardenDataServices=developerProfiles.services.value):PlantPlacementStores {
         val directory=placementDirectories.getOrPut(services.epoch) {
-            com.ivory.magicgardenspatial.data.developer.QaPlantPlacement.directory(filesDir,services.id,developerProfiles.debugBuild)
+            // 1.1.0 "Start over": the player's plant poses are in the folder of the garden in use (filesDir until the first Start over).
+            if(services.id=="player") services.directory
+            else com.ivory.magicgardenspatial.data.developer.QaPlantPlacement.directory(filesDir,services.id,developerProfiles.debugBuild)
         }
         return placementStores.getOrPut(directory.canonicalPath) {PlantPlacementStores(directory)}
     }
@@ -70,7 +72,7 @@ class SpatialApplication : Application() {
         AppLanguage.install(this)
         RoomMeadow.install(this)
         // Restore before either space or productivity service can submit events. File IO stays on IO.
-        kotlinx.coroutines.runBlocking(kotlinx.coroutines.Dispatchers.IO) { productivityRewards }
+        kotlinx.coroutines.runBlocking(kotlinx.coroutines.Dispatchers.IO) { productivityRewards;WelcomeBack.install(developerProfiles.services.value) }
         android.util.Log.i("MagicGardenProgression", "PROGRESSION_READY stage=${productivityRewards.state.value.bottle?.rewardStage} energy=${productivityRewards.state.value.bottle?.energy} error=${productivityRewards.storageError.value}")
         // v1.1 Magic Door: its supplied model, when the packaged manifest lists one (a few hundred bytes of text).
         runCatching {

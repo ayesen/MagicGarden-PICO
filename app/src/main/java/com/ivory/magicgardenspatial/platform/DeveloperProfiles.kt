@@ -68,6 +68,8 @@ class DeveloperProfiles(val player:File,val debugBuild:Boolean,private val confi
     private val configError:String?=null, val files:DeveloperProfileFiles=DeveloperProfileFiles(player),
     private val activateTimers:Boolean=true,private val dataChanged:suspend ()->Unit={}) {
     private val mutex=Mutex()
+    /** 1.1.0 "Start over": the folder of the player's garden in use ([player] itself until the first Start over). */
+    val gardens=PlayerGardens(player)
     private fun build(id:String,path:File,strict:Boolean,blocked:String?=null):GardenDataServices {
         val error=blocked ?: configError
         val rewards=ProductivityRewards(config,FileProgressionRepository(File(path,"progression-v1.bin"),config),error)
@@ -80,12 +82,12 @@ class DeveloperProfiles(val player:File,val debugBuild:Boolean,private val confi
             startPolling=false,initialSnapshot=snapshot,readOnly=error!=null),error)
     }
     private fun initial():GardenDataServices {
-        if(!debugBuild) return build("player",player,false)
+        if(!debugBuild) return build("player",gardens.current(),false)
         return try {
-            val id=files.selected();build(id,files.directory(id),id!="player")
+            val id=files.selected();build(id,if(id=="player") gardens.current() else files.directory(id),id!="player")
         } catch(e:Exception) {
             // Never silently activate writable player data after a broken developer pointer.
-            build("player",player,false,"Developer profile could not restore; protected player is read-only. ${e.message}")
+            build("player",gardens.current(),false,"Developer profile could not restore; protected player is read-only. ${e.message}")
         }
     }
     private val mutable=MutableStateFlow(initial())
@@ -93,6 +95,33 @@ class DeveloperProfiles(val player:File,val debugBuild:Boolean,private val confi
     @Volatile var busy=false;private set
     init {if(activateTimers) mutable.value.timer.activate()}
     suspend fun storageReady():Boolean=withContext(Dispatchers.IO) {debugBuild && runCatching {files.spaceAvailable()}.getOrDefault(false)}
+
+    /**
+     * 1.1.0 "Start over" (player builds too). The current garden's files are copied into a new, hash-checked backup
+     * folder; a new empty garden folder is selected; fresh services are published. Nothing of the earlier garden is
+     * moved, rewritten or deleted, and its stores are retired first, so no late write can reach the new garden.
+     * [flush] lets the host write what it still holds (plant poses) before the copy. Throws when the backup or the
+     * new folder cannot be made; the garden in use is then unchanged.
+     * @return the backup folder.
+     */
+    suspend fun startOver(flush:suspend (GardenDataServices)->Unit={}):File = withContext(NonCancellable+Dispatchers.IO) {
+        mutex.withLock {
+            val old=mutable.value
+            check(!old.isTest) {"Start over is for the player's garden; a DEV test profile is active"}
+            busy=true
+            try {
+                runCatching {withTimeoutOrNull(3_000) {flush(old)}}
+                val backup=gardens.backup(old.directory)
+                val folder=gardens.fresh()
+                val next=build("player",folder,false)
+                old.retire()
+                mutable.value=next
+                if(activateTimers) next.timer.activate()
+                runCatching {dataChanged()}
+                backup.folder
+            } finally {busy=false}
+        }
+    }
 
     internal suspend fun perform(action:DeveloperAction,expectedEpoch:String):String = withContext(NonCancellable+Dispatchers.IO) {
         mutex.withLock {
@@ -119,7 +148,7 @@ class DeveloperProfiles(val player:File,val debugBuild:Boolean,private val confi
                         old.rewards.developerSnapshot {checkpoint ->
                             val candidate=if(action==DeveloperAction.ReturnPlayer) files.stageReturn(old.id)
                                 else files.stage(action,old.id,tasks,checkpoint,config)
-                            val next=build(candidate.id,candidate.directory,true)
+                            val next=build(candidate.id,if(candidate.id=="player") gardens.current() else candidate.directory,true)
                             try { files.commit(candidate) }
                             catch(failure:Exception) {
                                 val selected=runCatching {files.selected()}

@@ -118,7 +118,9 @@ internal fun SystemMenuPanel(primaryLabel: String, ready: Boolean, error: String
     /** The second primary button: "Immersive Garden" in the Workspace; the switch to the other garden in the garden. */
     secondLabel: String, secondDescription: String, onSecond: () -> Unit,
     onResetLayout: () -> Unit, onInventory: (() -> Unit)? = null, inventoryEnabled: Boolean = true, inventoryDot: Boolean = false,
-    devLabel: String? = null, onDev: (() -> Unit)? = null, guideTarget: GuideTarget? = null, secondEnabled: Boolean = true) {
+    devLabel: String? = null, onDev: (() -> Unit)? = null, guideTarget: GuideTarget? = null, secondEnabled: Boolean = true,
+    /** 1.1.0: "Start over" on the settings page (the Workspace). It only opens the confirm step. Null = no entry. */
+    onStartOver: (() -> Unit)? = null) {
     val sound by com.ivory.magicgardenspatial.domain.audio.GardenAudio.player.settings.collectAsState()
     val player = com.ivory.magicgardenspatial.domain.audio.GardenAudio.player
     var settings by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
@@ -166,8 +168,9 @@ internal fun SystemMenuPanel(primaryLabel: String, ready: Boolean, error: String
                     MenuButton((if (meadow) Str.ROOM_MEADOW_ON else Str.ROOM_MEADOW_OFF).text(), { com.ivory.magicgardenspatial.platform.RoomMeadow.set(!meadow) }, SystemMenuCopy.ROOM_MEADOW_DESCRIPTION, primary = false)
                     MenuButton(SystemMenuCopy.CLOSE, { settings = false }, SystemMenuCopy.SETTINGS_CLOSE_DESCRIPTION, primary = false)
                 }
-                if (onDev != null && devLabel != null) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.End)) {
-                    MenuButton(devLabel, onDev, devLabel, primary = false)
+                if (onStartOver != null || (onDev != null && devLabel != null)) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    if (onStartOver != null) MenuButton(Str.START_OVER.text(), { settings = false; onStartOver() }, "Open start over", primary = false)
+                    if (onDev != null && devLabel != null) MenuButton(devLabel, onDev, devLabel, primary = false)
                 }
             }
             if (error != null) Text(error, color = GardenPalette.Parchment, style = PicoTheme.typography.bodySmall, maxLines = 2, overflow = TextOverflow.Ellipsis)

@@ -255,21 +255,8 @@ internal fun RoomGardenScreen(placements:com.ivory.magicgardenspatial.platform.P
         if(visibility.full) FullHead.start()
         onDispose { FullHead.stop() }
     }
-    val plantPanelDrags=remember(scene,panelLayout) { listOf(SpatialObjectType.MAGIC_TREE,SpatialObjectType.TODO_TREE,SpatialObjectType.TOMATO_CLOCK).map { type ->
-        val key=checkNotNull(com.ivory.magicgardenspatial.domain.model.PanelKey.of(type))
-        type to com.ivory.magicgardenspatial.content.PanelDrag("Full:${key.name}",{ scene.panelBar(type) },{ scene.dragPanel(type,it) },
-            { scene.panelDragEnded(type);panelLayout.set(com.ivory.magicgardenspatial.domain.model.PanelSpace.Full,key,scene.panelOffset(type)) })
-    } }
-    // Headset round: a moved plant panel that is out of reach, or whose place is not a number, is back on its plant; that is saved.
-    DisposableEffect(scene,panelLayout) {
-        scene.onPanelRecovered={ type,reason -> com.ivory.magicgardenspatial.domain.model.PanelKey.of(type)?.let { key ->
-            panelLayout.set(com.ivory.magicgardenspatial.domain.model.PanelSpace.Full,key,com.ivory.magicgardenspatial.domain.model.PanelOffset.Zero)
-            android.util.Log.i("MagicGardenRoom","PANEL_RECOVERY_SAVED key=${key.key} reason=$reason") } }
-        // Round 8: a panel brought back to within the limit of its plant keeps that new place.
-        scene.onPanelPulledBack={ type,offset -> com.ivory.magicgardenspatial.domain.model.PanelKey.of(type)?.let { key ->
-            panelLayout.set(com.ivory.magicgardenspatial.domain.model.PanelSpace.Full,key,offset) } }
-        onDispose { scene.onPanelRecovered={ _,_ -> };scene.onPanelPulledBack={ _,_ -> } }
-    }
+    // v1.1.0 (2026-12-06): plant panels are not movable in the garden: no drag bar, no offset read or written.
+    val plantPanelDrags=remember { emptyList<Pair<SpatialObjectType,com.ivory.magicgardenspatial.content.PanelDrag>>() }
     val toolbarDefault={ com.pico.spatial.core.math.Vector3(-0.8f,com.ivory.magicgardenspatial.domain.model.UiComfortDefaults.fullToolbarBottom(null),-1.65f) }
     val toolbarDrag=remember(scene) { com.ivory.magicgardenspatial.content.PanelDrag("Full:Toolbar",{ toolbarBar },{ d ->
         toolbarEntity[0]?.let { tools ->
@@ -581,9 +568,9 @@ internal fun RoomGardenScreen(placements:com.ivory.magicgardenspatial.platform.P
         if(entryView!=null) {
             val defaults=com.ivory.magicgardenspatial.domain.model.UiComfortDefaults
             val default=com.ivory.magicgardenspatial.ui.hud.SystemButtonSpec.fullDefault(defaults.fullMenuBottom(entryView.first.y.takeIf(defaults::measured)))
-            // Round 8: inside the visible range, as when it is called by the thumbstick.
-            val front=com.ivory.magicgardenspatial.domain.model.ViewFollow.place(entryView.first,entryView.second,
-                com.ivory.magicgardenspatial.domain.model.ViewFollow.limit(com.ivory.magicgardenspatial.domain.model.ViewFollow.Offset(default.x,default.y-entryView.first.y,-default.z)))
+            // 1.1.0: at its home place below the view, as when it is called by the thumbstick.
+            @Suppress("UNUSED_VARIABLE") val unusedDefault=default
+            val front=com.ivory.magicgardenspatial.domain.model.ViewFollow.place(entryView.first,entryView.second,com.ivory.magicgardenspatial.domain.model.ViewFollow.MENU_HOME)
             if(menuGrab.bring(front)) comfortApplied[1]=true
         }
         playerFrame.complete(if(head!=null && tip!=null) com.ivory.magicgardenspatial.domain.surface.PlayerFrame(
@@ -684,6 +671,8 @@ internal fun RoomGardenScreen(placements:com.ivory.magicgardenspatial.platform.P
     }
     val followState by rememberUpdatedState(Triple(menu.fullHost && sceneReady,inventoryOpen && inventoryPose!=null && !ivyState.editing,summonAllowed))
     val toolsFollowed by rememberUpdatedState(menu.fullHost && sceneReady && ivyState.editing && barShown && !doorPrompt)
+    val ivyEditingNow by rememberUpdatedState(ivyState.editing)
+    val followPaused={ ivyEditingNow || drag.activeId!=null || menuGrab.dragging || panelDrags.any { it.dragging } }
     LaunchedEffect(scene) {
         val trayFollow=com.ivory.magicgardenspatial.domain.model.ViewFollow.Follower()
         val menuFollow=com.ivory.magicgardenspatial.domain.model.ViewFollow.Follower()
@@ -707,13 +696,16 @@ internal fun RoomGardenScreen(placements:com.ivory.magicgardenspatial.platform.P
             val dt=(now-last).coerceIn(0L,100L);last=now
             val (shown,trayOpen,mayCall)=followState
             val view=if(shown) FullHead.viewIn(scene.sessionRoot()) else null
-            if(view==null || !trayOpen || !inventoryPanel.shown || inventoryDrag.dragging) trayFollow.reset()
-            else inventoryPanel.currentPlace()?.let { at -> trayFollow.step(at,view.first,view.second,now,dt)?.let(inventoryPanel::moveTo) }
-            if(view==null || !menuOpen || menuGrab.dragging) menuFollow.reset()
-            else menuGrab.place?.let { at -> menuFollow.step(at,view.first,view.second,now,dt)?.let(menuGrab::follow) }
+            // 1.1.0: following is paused completely while an Ivy tool is active and while an item, a plant or a panel is dragged.
+            val paused=followPaused()
+            com.ivory.magicgardenspatial.ui.inventory.GardenDecorDiagnostics.followPaused=paused
+            if(view==null || paused || !trayOpen || !inventoryPanel.shown) trayFollow.reset()
+            else inventoryPanel.currentPlace()?.let { at -> trayFollow.step(at,view.first,view.second,now,dt)?.let { inventoryPanel.moveTo(it);panelLayout.inventory=null } }
+            if(view==null || paused || !menuOpen) menuFollow.reset()
+            else menuGrab.place?.let { at -> menuFollow.step(at,view.first,view.second,now,dt,com.ivory.magicgardenspatial.domain.model.ViewFollow.MENU_HOME)?.let(menuGrab::follow) }
             val tools=toolbarEntity[0]
             if(!com.ivory.magicgardenspatial.domain.model.ViewFollow.TOOLS_FOLLOW || view==null || !toolsFollowed || tools==null) { toolsFollow.reset();toolsWere=false }
-            else if(toolbarDrag.dragging) toolsFollow.reset()
+            else if(toolbarDrag.dragging || (toolsWere && paused)) toolsFollow.reset() // An Ivy tool is active whenever the tool panel is shown: it stays where it appeared or was put.
             else if(!toolsWere) {
                 toolsWere=true;toolsFollow.reset()
                 val front=com.ivory.magicgardenspatial.domain.model.ViewFollow.place(view.first,view.second,com.ivory.magicgardenspatial.domain.model.ViewFollow.TOOLS)
@@ -727,9 +719,8 @@ internal fun RoomGardenScreen(placements:com.ivory.magicgardenspatial.platform.P
                 @Suppress("NAME_SHADOWING") val view=called
                 val defaults=com.ivory.magicgardenspatial.domain.model.UiComfortDefaults
                 val default=com.ivory.magicgardenspatial.ui.hud.SystemButtonSpec.fullDefault(defaults.fullMenuBottom(view.first.y.takeIf(defaults::measured) ?: comfortEye))
-                // Round 8: inside the visible range (the usual menu place is a little further than a following panel may be).
-                val front=com.ivory.magicgardenspatial.domain.model.ViewFollow.place(view.first,view.second,
-                    com.ivory.magicgardenspatial.domain.model.ViewFollow.limit(com.ivory.magicgardenspatial.domain.model.ViewFollow.Offset(default.x,default.y-view.first.y,-default.z)))
+                @Suppress("UNUSED_VARIABLE") val unusedDefault=default
+                val front=com.ivory.magicgardenspatial.domain.model.ViewFollow.place(view.first,view.second,com.ivory.magicgardenspatial.domain.model.ViewFollow.MENU_HOME)
                 val brought=menuGrab.bring(front)
                 if(brought) { menuFollow.reset();menuGrab.open("thumbstick") }
                 com.ivory.magicgardenspatial.ui.inventory.GardenDecorDiagnostics.summons++
@@ -750,21 +741,19 @@ internal fun RoomGardenScreen(placements:com.ivory.magicgardenspatial.platform.P
                 android.util.Log.w("MagicGardenDecor","PANEL_RECOVERED space=Full type=Inventory reason=out_of_reach place=$kept head=${scene.headPlace()}")
             } else { inventoryPose=kept;android.util.Log.i("MagicGardenDecor","INVENTORY_POSE source=kept place=$kept");return@LaunchedEffect }
         }
+        // The same view the follow rule reads, so the tray opens exactly at the home it is judged against.
+        FullHead.viewIn(scene.sessionRoot())?.let { live ->
+            inventoryPose=com.ivory.magicgardenspatial.domain.model.ViewFollow.place(live.first,live.second,com.ivory.magicgardenspatial.domain.model.ViewFollow.HOME)
+            android.util.Log.i("MagicGardenDecor","INVENTORY_POSE source=view place=$inventoryPose");return@LaunchedEffect
+        }
         val defaults=com.ivory.magicgardenspatial.domain.model.UiComfortDefaults
         val sampled=com.ivory.magicgardenspatial.content.roomgarden.FullEyeHeight.samplePose(800)
         val head=sampled?.first?.let(scene::stageLocal)?.takeIf {defaults.measured(it.y) && it.x.isFinite() && it.z.isFinite()}
         val tip=sampled?.let { scene.stageLocal(it.first+it.second) }
         val looking=if(head!=null && tip!=null) com.ivory.magicgardenspatial.domain.model.PotVector(tip.x-head.x,tip.y-head.y,tip.z-head.z) else null
-        inventoryPose=com.ivory.magicgardenspatial.domain.model.PopupPlacement.inFront(
-            if(head!=null) com.ivory.magicgardenspatial.domain.model.PotVector(head.x,head.y,head.z)
-            else com.ivory.magicgardenspatial.domain.model.PotVector(0f,defaults.eyeHeight(comfortEye),0f),looking,InventoryPanelScene.DISTANCE,InventoryPanelScene.BELOW_EYE)
-            .let { com.ivory.magicgardenspatial.domain.model.PotVector(it.x,it.y,it.z) }
-            .let { at ->
-                // 2026-12-06: the tray opens inside the (halved) visible range, so it does not glide there after opening.
-                val follow=com.ivory.magicgardenspatial.domain.model.ViewFollow
-                val from=if(head!=null) com.ivory.magicgardenspatial.domain.model.PotVector(head.x,head.y,head.z) else com.ivory.magicgardenspatial.domain.model.PotVector(0f,defaults.eyeHeight(comfortEye),0f)
-                follow.place(from,looking,follow.limit(follow.offset(from,looking,at)))
-            }
+        // 1.1.0: the tray opens at its home place below the centre of the view (ViewFollow.HOME).
+        val from=if(head!=null) com.ivory.magicgardenspatial.domain.model.PotVector(head.x,head.y,head.z) else com.ivory.magicgardenspatial.domain.model.PotVector(0f,defaults.eyeHeight(comfortEye),0f)
+        inventoryPose=com.ivory.magicgardenspatial.domain.model.ViewFollow.place(from,looking,com.ivory.magicgardenspatial.domain.model.ViewFollow.HOME)
         android.util.Log.i("MagicGardenDecor","INVENTORY_POSE source=${if(head!=null) "measured" else "fallback"} place=$inventoryPose")
     }
     // v1.1 guide attention cues: display only. A new step pulses the Magic Tree panel; the control a step
@@ -783,7 +772,7 @@ internal fun RoomGardenScreen(placements:com.ivory.magicgardenspatial.platform.P
     val resetLayout:()->Unit={
         releasePanels();menuGrab.release()
         val defaults=com.ivory.magicgardenspatial.domain.model.UiComfortDefaults
-        panelLayout.reset(com.ivory.magicgardenspatial.domain.model.PanelSpace.Full)
+        panelLayout.resetFollowing() // The saved plant panel offsets of earlier versions are not read and not deleted.
         scene.resetPanels() // Whatever the scene holds (a drag in progress, a place that was never saved) is dropped too.
         toolbarMoved[0]=null;toolbarReach=null;toolbarApplied[0]=null
         toolbarEntity[0]?.transform()?.setPosition(com.pico.spatial.core.math.Vector3(-0.8f,defaults.fullToolbarBottom(comfortEye),-1.65f))

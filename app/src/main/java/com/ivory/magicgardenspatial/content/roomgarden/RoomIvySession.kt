@@ -589,7 +589,7 @@ internal class RoomIvySession(private val planes:IvySurfaceSource, private val c
                 planes.wallCount(),controllerSupported,SystemClock.uptimeMillis()-hintSince))
         if(hint!=lastHint) { lastHint=hint; Log.i(TAG,"IVY_PLAYER_HINT hint=${hint?.name} tracking=${planes.trackingRunning()} status=${planes.trackingStatus()} walls=${planes.wallCount()} controller=$controllerSupported") }
         mutable.value=IvyPlantingUiState(drawing.planting,renderer?.retainedIds()?.size ?: 0,message,erasing,hint?.text,
-            if(storage?.error!=null) "Ivy is unavailable right now." else status.takeIf { drawing.planting || erasing }?.let { "A or X exits · $it" })
+            if(storage?.error!=null) com.ivory.magicgardenspatial.domain.text.Str.IVY_UNAVAILABLE.text() else status.takeIf { drawing.planting || erasing }?.let(com.ivory.magicgardenspatial.domain.ivy.IvyGuidance::line))
     }
     private fun strokeEnded(end:IvyStrokeEnd) {
         // QA2 P0-A: keep the wall frozen until the finished stroke is committed (bounded), so it is saved on

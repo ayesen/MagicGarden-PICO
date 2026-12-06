@@ -44,6 +44,8 @@ class PanelLayoutStore(directory: File) {
     }
 
     fun set(space: PanelSpace, key: PanelKey, offset: PanelOffset) = change("moved ${space.key}.${key.key}") { it.with(space, key, offset) }
+    /** "Reset layout" in the garden since v1.1.0: the following panels only. The saved offsets file is not touched. */
+    fun resetFollowing() { toolbar = null; inventory = null }
     /** "Reset layout" for one space. */
     fun reset(space: PanelSpace) {
         if (space == PanelSpace.Full) { toolbar = null; inventory = null }

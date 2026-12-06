@@ -25,7 +25,30 @@ open class IsolatedUiProfileRunner : AndroidJUnitRunner() {
         android.util.Log.i("MagicGardenQa","ISOLATED_PROFILE runner=${javaClass.simpleName} files=$directory")
         // v1.1: tests written for the always-open menu keep its entries on screen; SystemMenuInstrumentedTest turns this off.
         com.ivory.magicgardenspatial.ui.hud.SystemMenuDiagnostics.pinOpen=true
+        // 1.1.0: a cloned profile has progress; only the welcome-back tests start with the card.
+        com.ivory.magicgardenspatial.platform.WelcomeBack.skipCard=!welcomeCard
         return super.newApplication(cl,className,isolated)
+    }
+    protected open val welcomeCard=false
+}
+
+/** 1.1.0 welcome-back tests, first process: a new empty profile, kept for the second process. The card is not suppressed. */
+class WelcomeBackNewRunner:IsolatedUiProfileRunner() {
+    override val welcomeCard=true
+    override fun profile(context:Context):File {
+        val directory=File(context.cacheDir,"ui-qa-welcome-${UUID.randomUUID()}").apply {check(mkdir())}
+        File(context.cacheDir,"ui-qa-welcome-profile.txt").writeText(directory.canonicalPath)
+        return directory
+    }
+}
+
+/** Second process: the profile the first one left. */
+class WelcomeBackResumeRunner:IsolatedUiProfileRunner() {
+    override val welcomeCard=true
+    override fun profile(context:Context):File {
+        val directory=File(File(context.cacheDir,"ui-qa-welcome-profile.txt").readText()).canonicalFile
+        check(directory.isDirectory && directory.name.startsWith("ui-qa-welcome-"))
+        return directory
     }
 }
 

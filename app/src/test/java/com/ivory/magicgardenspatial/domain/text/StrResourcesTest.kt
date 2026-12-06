@@ -32,6 +32,26 @@ class StrResourcesTest {
         assertEquals(keys.size, keys.toSet().size)
         assertEquals(keys.toSet(), english.keys); assertEquals(keys.toSet(), chinese.keys)
     }
+    /** 1.1.0: the two files against each other, whatever the code's key list says. */
+    @Test fun theEnglishAndChineseFilesHaveExactlyTheSameKeys() {
+        assertEquals("only in values/", emptySet<String>(), english.keys - chinese.keys)
+        assertEquals("only in values-zh-rCN/", emptySet<String>(), chinese.keys - english.keys)
+        assertEquals(english.keys, chinese.keys); assertTrue(english.size > 200)
+    }
+    /** 1.1.0: the Ivy tool line. Each listed status reads in English exactly as before; an unlisted one shows only the exit. */
+    @Test fun theIvyToolLineIsATextKeyAndItsEnglishIsUnchanged() {
+        val guide = com.ivory.magicgardenspatial.domain.ivy.IvyGuidance
+        val before = Texts.source
+        try {
+            Texts.source = null
+            assertEquals(11, guide.statuses.size)
+            for (status in guide.statuses) { assertEquals(status, guide.key(status)!!.en); assertEquals("A or X exits · $status", guide.line(status)) }
+            assertEquals("A or X exits", guide.line("3 unresolved, 1 parked; Saved Ivy")); assertEquals("A or X exits", guide.line("Ivy state synchronized"))
+            Texts.source = { key -> chinese[key.resource] }
+            for (status in guide.statuses) { assertFalse(status, guide.line(status).any { it in 'a'..'z' }); assertTrue(guide.line(status).startsWith("A / X")) }
+            assertEquals("A / X 退出", guide.line("Ivy state synchronized"))
+        } finally { Texts.source = before }
+    }
     @Test fun englishResourceIsTheTextInStr() {
         for (key in Str.entries) assertEquals(key.name, key.en, english[key.resource])
     }

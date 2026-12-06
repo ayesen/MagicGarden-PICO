@@ -745,6 +745,9 @@ class ImmersiveGardenInstrumentedTest {
     @Test fun noPanelMeetsItsPlantThroughAFullTurnInBothGardens() {
         earnEverything()
         start()
+        // 1.1.0 last round: a panel's size in the garden, per garden. The Immersive Garden's tree is 2.2 times larger; its
+        // panel must not be.
+        val sizes=mutableMapOf<Triple<Boolean,SpatialObjectType,Boolean>,Float>()
         try {
             for(immersive in listOf(false,true)) {
                 setSwitch(immersive)
@@ -754,6 +757,14 @@ class ImmersiveGardenInstrumentedTest {
                     for(opened in listOf(false,true)) {
                         if(opened) {main {d.tapPlant!!.invoke(type)};SystemClock.sleep(1_200)}
                         await("No panel of $type (opened=$opened immersive=$immersive)",30_000) {main {scene().panelClearance(type)}!=null}
+                        sizes[Triple(immersive,type,opened)]=main {scene().shownPanel(type)!!.let {p -> (p.convertPositionTo(V(1f,0f,0f),null)-p.convertPositionTo(V(0f,0f,0f),null)).length()}}
+                        if(type==SpatialObjectType.MAGIC_TREE) {
+                            // A reading height: the panel's centre between waist and eye level above the tree's base, in both gardens.
+                            val plant=main {scene().plant(type)!!};val box=main {(plant as com.ivory.magicgardenspatial.content.assets.MagicTreeInstance).bodyBounds()}
+                            val base=main {plant.root.convertPositionTo(V(0f,box.min.y,0f),null).y};val centre=main {scene().shownPanel(type)!!.convertPositionTo(V(0f,0f,0f),null).y}
+                            log("magic panel height immersive=$immersive opened=$opened aboveBase=${centre-base} size=${sizes[Triple(immersive,type,opened)]}")
+                            assertTrue("The Magic Tree panel's centre is ${centre-base} m above the tree's base (immersive=$immersive opened=$opened)",centre-base in 0.55f..1.60f)
+                        }
                         var worst=Float.MAX_VALUE
                         repeat(36) {step ->
                             main {d.turnTap!!.invoke(id,1)}
@@ -764,9 +775,41 @@ class ImmersiveGardenInstrumentedTest {
                         }
                         log("panel clear type=$type immersive=$immersive opened=$opened worstClearance=$worst")
                     }
+                    // v1.1.0: no drag bar, no offset. The plant is moved: its panel goes with it and is clear of the
+                    // model at every turn there too. (The host places a released plant and binds its panels again;
+                    // the turn by no step is that second bind.)
+                    assertNull("$type has a panel drag bar",main {scene().panelBar(type)})
+                    assertTrue("$type has a panel offset",main {scene().panelOffset(type).zero})
+                    val was=main {scene().plant(type)!!.snapshotObject()}
+                    val panelWas=main {scene().shownPanel(type)!!.convertPositionTo(V(0f,0f,0f),null)}
+                    val moved=was.copy(transform=was.transform.copy(position=was.transform.position.let {com.ivory.magicgardenspatial.domain.model.PotVector(it.x+0.25f,it.y,it.z+0.2f)}))
+                    main {scene().place(moved);scene().turn(id,moved.transform.rotation,0)}
+                    SystemClock.sleep(400)
+                    val panelNow=main {scene().shownPanel(type)!!.convertPositionTo(V(0f,0f,0f),null)}
+                    val went=kotlin.math.hypot(panelNow.x-panelWas.x,panelNow.z-panelWas.z)
+                    assertTrue("$type panel did not go with its plant: $panelWas -> $panelNow",went>0.1f)
+                    val tether=main {scene().panelTether(type)}
+                    assertTrue("$type panel is $tether m from its moved plant",tether!=null && tether<=com.ivory.magicgardenspatial.domain.model.PanelTether.LIMIT_M+0.03f)
+                    var worstMoved=Float.MAX_VALUE
+                    repeat(36) {step ->
+                        main {scene().turn(id,moved.transform.rotation,step+1)}
+                        SystemClock.sleep(60)
+                        val clear=main {scene().panelClearance(type)}
+                        assertTrue("$type moved, immersive=$immersive step=${step+1} (x10 degrees): clearance=$clear",clear!=null && clear>=0.005f)
+                        worstMoved=minOf(worstMoved,clear!!)
+                    }
+                    log("panel follows type=$type immersive=$immersive went=$went tether=$tether worstClearanceMoved=$worstMoved")
+                    main {scene().place(was);scene().turn(id,was.transform.rotation,0)}
+                    SystemClock.sleep(300)
                     main {d.tapPlant!!.invoke(type)};SystemClock.sleep(800)
                 }
                 leaveGarden()
+            }
+            // The same panel has the same size in both gardens.
+            for(type in listOf(SpatialObjectType.MAGIC_TREE,SpatialObjectType.TODO_TREE,SpatialObjectType.TOMATO_CLOCK)) for(opened in listOf(false,true)) {
+                val room=sizes.getValue(Triple(false,type,opened));val yard=sizes.getValue(Triple(true,type,opened))
+                log("panel size type=$type opened=$opened room=$room immersive=$yard")
+                assertEquals("$type panel (opened=$opened) is not the same size in the Immersive Garden",room,yard,room*0.002f)
             }
         } finally {
             if(context.getSelfSpaceState()==SpaceState.FULL_SPACE) runCatching {click("Back to Workspace")}
@@ -1034,47 +1077,65 @@ class ImmersiveGardenInstrumentedTest {
                 fun view()=main {Head.viewIn(scene().sessionRoot())}!!
                 fun menu()=main {d.menuPlace!!.invoke()}!!
                 fun near(a:com.ivory.magicgardenspatial.domain.model.PotVector,b:com.ivory.magicgardenspatial.domain.model.PotVector,eps:Float=0.03f)=kotlin.math.abs(a.x-b.x)<eps && kotlin.math.abs(a.y-b.y)<eps && kotlin.math.abs(a.z-b.z)<eps
-                await("The star button did not start in front of the player: ${d.menuPlace?.invoke()}") {
-                    val o=Follow.offset(view().first,view().second,menu());val want=Follow.limit(com.ivory.magicgardenspatial.domain.model.ViewFollow.Offset(0.35f,o.up,1.4f));kotlin.math.abs(o.right-want.right)<0.03f && kotlin.math.abs(o.ahead-want.ahead)<0.03f}
+                // 1.1.0 (2026-12-06), rewritten for the new rule: a home place below the view; a panel moves only after a
+                // turn of more than 60 degrees that lasts 0.5 s; a dragged panel stays until such a turn.
+                fun home(o:com.ivory.magicgardenspatial.domain.model.ViewFollow.Offset)=Follow.place(view().first,view().second,o)
+                fun looking(deg:Double,from:Double,up:Float=0f):com.pico.spatial.core.math.Vector3 {val a=Math.toRadians(from+deg);return V(kotlin.math.sin(a).toFloat(),up,-kotlin.math.cos(a).toFloat())}
+                await("The star button did not start at its home below the view: ${d.menuPlace?.invoke()} want=${home(Follow.MENU_HOME)}") {near(home(Follow.MENU_HOME),menu(),0.04f)}
                 r7("immersive=$immersive entry menu=${menu()} view=${view()}")
-                // The open menu follows the view after a short delay (the test profile keeps the menu open).
                 await("The menu did not come to rest after entry: ${d.menuPlace?.invoke()}") {!d.following}
                 SystemClock.sleep(300)
-                val kept=Follow.offset(view().first,view().second,menu())
                 val restAt=menu()
+                // Looking around (up to 45 degrees to either side, up and down): the open menu does not move.
+                for((turn,up) in listOf(45.0 to 0f,-45.0 to 0.4f,30.0 to -0.6f,0.0 to 0f)) {
+                    Head.testView=V(0f,1.5f,0f) to looking(turn,90.0,up)
+                    SystemClock.sleep(1_100)
+                    assertEquals("The menu moved while the player looked around (turn=$turn up=$up)",restAt,menu());assertFalse(d.following)
+                }
+                // A real turn (90 degrees): after the hold time it glides to its home below the new view centre.
                 Head.testView=V(0f,1.5f,0f) to V(0f,0f,1f)
                 val asked=SystemClock.uptimeMillis()
                 SystemClock.sleep(250)
-                // The delay runs from the first frame that sees the new view. While the garden still loads, the main
-                // thread can hold this read back for longer than the delay; then the read says nothing about it.
+                // The hold time runs from the first frame that sees the new view. While the garden still loads, the main
+                // thread can hold this read back for longer; then the read says nothing about it.
                 val early=menu();val readAfter=SystemClock.uptimeMillis()-asked
-                if(readAfter<Follow.DELAY_MS) assertTrue("It must not move at once: rest=$restAt now=$early after=${readAfter}ms kept=$kept following=${d.following}",near(restAt,early))
+                if(readAfter<Follow.HOLD_MS) assertTrue("It must not move at once: rest=$restAt now=$early after=${readAfter}ms following=${d.following}",near(restAt,early))
                 else r7("immersive=$immersive the early read came after $readAfter ms (main thread busy): the no-move check is skipped")
-                await("The open menu did not follow the view: ${d.menuPlace?.invoke()}",10_000) {near(Follow.place(view().first,view().second,kept),menu()) && !d.following}
+                await("The open menu did not go home after the turn: ${d.menuPlace?.invoke()} want=${home(Follow.MENU_HOME)}",10_000) {near(home(Follow.MENU_HOME),menu()) && !d.following}
                 r7("immersive=$immersive menu followed in ${SystemClock.uptimeMillis()-asked} ms to ${menu()}")
                 val rest=menu();SystemClock.sleep(600);assertEquals("no jitter at rest",rest,menu())
-                // The thumbstick: wherever the player looks now, the button comes in front of them.
+                // The thumbstick: wherever the player looks now, the button comes to its home below their view.
                 Head.testView=V(0.3f,1.5f,0.2f) to V(-1f,0f,0f)
                 val calls=d.summons
                 com.ivory.magicgardenspatial.content.roomgarden.SummonShortcut.testPress=true
                 await("The thumbstick did nothing") {d.summons==calls+1}
-                await("The star button did not come in front: ${d.menuPlace?.invoke()}") {
-                    val o=Follow.offset(view().first,view().second,menu());val want=Follow.limit(com.ivory.magicgardenspatial.domain.model.ViewFollow.Offset(0.35f,o.up,1.4f));kotlin.math.abs(o.right-want.right)<0.03f && kotlin.math.abs(o.ahead-want.ahead)<0.03f}
+                await("The star button did not come to its home: ${d.menuPlace?.invoke()} want=${home(Follow.MENU_HOME)}") {near(home(Follow.MENU_HOME),menu(),0.04f)}
                 assertTrue("at a height the player reaches",menu().y in 0.9f..1.7f)
-                // The open Inventory tray follows too, and keeps the offset it was dragged to.
+                // The Inventory tray opens at its home: below the view centre, like a tray at chest height.
                 openInventory()
                 val panel=d.panel!!
                 await("Tray place") {main {panel.currentPlace()}!=null}
-                SystemClock.sleep(400)
-                main {panel.dragBy(V(0.10f,0.05f,0f))}
+                SystemClock.sleep(700)
+                val opened=main {panel.currentPlace()}!!
+                assertTrue("The tray did not open at its home: $opened want=${home(Follow.HOME)}",near(home(Follow.HOME),opened,0.04f))
+                assertTrue("below eye level: $opened",opened.y<1.5f-0.25f)
+                // Dragged up and to the side (the old limits would have pulled it back): it stays exactly there...
+                main {panel.dragBy(V(0f,0.40f,0.30f))}
                 SystemClock.sleep(300)
                 val tray=main {panel.currentPlace()}!!
-                val trayOffset=Follow.offset(view().first,view().second,tray)
+                assertTrue("the drag moved it: $opened -> $tray",tray.y>opened.y+0.3f)
+                SystemClock.sleep(1_500)
+                assertEquals("A dragged tray must stay where it was put",tray,main {panel.currentPlace()}!!);assertFalse(d.following)
+                // ...also while the player looks around...
+                Head.testView=V(0.3f,1.5f,0.2f) to looking(-25.0,-90.0,0.3f)
+                SystemClock.sleep(1_200)
+                assertEquals("The dragged tray moved while the player looked around",tray,main {panel.currentPlace()}!!)
+                // ...until the next real change of facing: then it returns to its home below the new view.
                 Head.testView=V(0.3f,1.5f,0.2f) to V(0f,0f,-1f)
-                await("The open tray did not follow the view: ${main {panel.currentPlace()}}",10_000) {near(Follow.place(view().first,view().second,trayOffset),main {panel.currentPlace()}!!) && !d.following}
+                await("The dragged tray did not return home after the turn: ${main {panel.currentPlace()}} want=${home(Follow.HOME)}",10_000) {near(home(Follow.HOME),main {panel.currentPlace()}!!) && !d.following}
                 assertTrue("The tray is shown and turned to the player",main {panel.shown})
                 val still=main {panel.currentPlace()}!!;SystemClock.sleep(600);assertEquals("no jitter at rest",still,main {panel.currentPlace()}!!)
-                r7("immersive=$immersive tray followed to $still offset=$trayOffset summons=${d.summons}")
+                r7("immersive=$immersive tray opened=$opened dragged=$tray home=$still summons=${d.summons}")
                 click("Close")
                 Head.testView=null
                 leaveGarden()
@@ -1098,7 +1159,7 @@ class ImmersiveGardenInstrumentedTest {
         try {
             for(immersive in listOf(true,false)) {
                 Head.testView=V(0f,1.5f,0f) to V(0f,0f,-1f)
-                // Item 2, restore: a saved offset far from the plant is brought back to the limit and saved again.
+                // v1.1.0: a saved offset of an earlier version is ignored (not applied, not rewritten).
                 val far=offset(1.5f,1.2f,0f)
                 app.panelLayout.set(com.ivory.magicgardenspatial.domain.model.PanelSpace.Full,com.ivory.magicgardenspatial.domain.model.PanelKey.Magic,far)
                 enterGarden(immersive)
@@ -1109,68 +1170,72 @@ class ImmersiveGardenInstrumentedTest {
                 for(type in types) {
                     if(main {scene.shownPanel(type)}==null) main {d.tapPlant!!.invoke(type)}
                     await("The $type panel did not open") {main {scene.shownPanel(type)}!=null && main {scene.panelTether(type)}!=null}
-                    if(type==SpatialObjectType.MAGIC_TREE) {
-                        await("The restored panel was not brought back: ${main {scene.panelTether(type)}} saved=${app.panelLayout.state.value[com.ivory.magicgardenspatial.domain.model.PanelSpace.Full,com.ivory.magicgardenspatial.domain.model.PanelKey.Magic]}",20_000) {
-                            main {scene.panelTether(type)}!!<=Tether.LIMIT_M+0.03f && app.panelLayout.state.value[com.ivory.magicgardenspatial.domain.model.PanelSpace.Full,com.ivory.magicgardenspatial.domain.model.PanelKey.Magic]!=far}
-                        r8("immersive=$immersive restored tether=${main {scene.panelTether(type)}} saved=${app.panelLayout.state.value[com.ivory.magicgardenspatial.domain.model.PanelSpace.Full,com.ivory.magicgardenspatial.domain.model.PanelKey.Magic]}")
-                    }
-                    // Drag: far in three directions; it stops at the limit, and stays there after the release.
-                    for(delta in listOf(V(1.2f,0f,0f),V(0f,1.2f,0f),V(-0.9f,0.6f,0.9f))) {
-                        main {repeat(6) {scene.dragPanel(type,V(delta.x/6,delta.y/6,delta.z/6))}}
-                        val during=main {scene.panelTether(type)}!!
-                        assertTrue("$type dragged by $delta is $during m from its plant",during<=Tether.LIMIT_M+0.03f)
-                        main {scene.panelDragEnded(type)}
-                        SystemClock.sleep(400)
-                        val after=main {scene.panelTether(type)}!!
-                        assertTrue("$type after the release is $after m from its plant",after<=Tether.LIMIT_M+0.03f)
-                        r8("immersive=$immersive $type drag=$delta tether during=$during after=$after")
-                    }
+                    // v1.1.0: a plant panel is not movable. The saved offset is ignored and stays in the file; a drag
+                    // report moves nothing. (The round 8 checks of a restored and a dragged panel are removed with the bar.)
+                    // Measured from its plant: the plant itself may still be set on a surface while this runs.
+                    val at=main {scene.shownPanel(type)!!.let {it.convertPositionTo(V(0f,0f,0f),it.getParent())}}
+                    assertTrue("$type is ${main {scene.panelTether(type)}} m from its plant",main {scene.panelTether(type)}!!<=Tether.LIMIT_M+0.03f)
+                    assertTrue("$type has an offset",main {scene.panelOffset(type).zero})
+                    main {repeat(6) {scene.dragPanel(type,V(0.2f,0.1f,0f))};scene.panelDragEnded(type)}
+                    SystemClock.sleep(300)
+                    val after=main {scene.shownPanel(type)!!.let {it.convertPositionTo(V(0f,0f,0f),it.getParent())}}
+                    assertTrue("$type moved by a drag report: $at -> $after",kotlin.math.abs(after.x-at.x)<0.001f && kotlin.math.abs(after.y-at.y)<0.001f && kotlin.math.abs(after.z-at.z)<0.001f)
+                    r8("immersive=$immersive $type fixed tether=${main {scene.panelTether(type)}}")
                 }
-                // Item 4: the menu (kept open by the test profile) is inside the visible range.
-                await("The menu did not come to rest") {!d.following}
-                fun menuOffset()=Follow.offset(view().first,view().second,main {d.menuPlace!!.invoke()}!!)
-                assertTrue("menu ${menuOffset()}",Follow.visible(Follow.limit(menuOffset())) && menuOffset().ahead>0.3f)
-                // The tray: dragged far to the side and up, it is pulled back inside the visible range.
+                assertEquals("The saved offset of an earlier version was changed",far,app.panelLayout.state.value[com.ivory.magicgardenspatial.domain.model.PanelSpace.Full,com.ivory.magicgardenspatial.domain.model.PanelKey.Magic])
+                // 1.1.0 (2026-12-06), rewritten: the old checks pulled a dragged panel back into a visible range. Now the
+                // menu and the tray rest at their home below the view, a drag is free, and nothing follows while an Ivy
+                // tool is active.
+                fun near(a:com.ivory.magicgardenspatial.domain.model.PotVector,b:com.ivory.magicgardenspatial.domain.model.PotVector,eps:Float=0.03f)=kotlin.math.abs(a.x-b.x)<eps && kotlin.math.abs(a.y-b.y)<eps && kotlin.math.abs(a.z-b.z)<eps
+                fun home(o:com.ivory.magicgardenspatial.domain.model.ViewFollow.Offset)=Follow.place(view().first,view().second,o)
+                fun menu()=main {d.menuPlace!!.invoke()}!!
+                await("The menu did not come to rest at its home: ${d.menuPlace?.invoke()} want=${home(Follow.MENU_HOME)}",15_000) {!d.following && near(home(Follow.MENU_HOME),menu(),0.04f)}
                 openInventory()
                 val tray=d.panel!!
                 await("Tray place") {main {tray.currentPlace()}!=null}
-                SystemClock.sleep(600)
-                fun trayOffset()=Follow.offset(view().first,view().second,main {tray.currentPlace()}!!)
-                val opened=trayOffset()
-                assertTrue("the tray opens in view: $opened",inView(opened))
-                main {tray.dragBy(V(1.6f,0.9f,0f))}
-                await("The tray was not pulled back into view: ${trayOffset()}",15_000) {inView(trayOffset()) && !d.following}
-                val pulled=trayOffset()
-                // A small drag inside the range is kept as it is.
-                main {tray.dragBy(V(-0.05f,-0.03f,0f))}
-                SystemClock.sleep(900)
-                r8("immersive=$immersive tray opened=$opened pulledBackTo=$pulled then=${trayOffset()} menu=${menuOffset()}")
-                assertTrue("in view ${trayOffset()}",inView(trayOffset()))
-                // Item 5: the Ivy tool panel opens straight in front of the view, wherever the player looks.
+                SystemClock.sleep(700)
+                val opened=main {tray.currentPlace()}!!
+                assertTrue("the tray opens at its home below the view: $opened want=${home(Follow.HOME)}",near(home(Follow.HOME),opened,0.04f))
+                // Far to the side and up: outside the old limits. It is not pulled back.
+                main {tray.dragBy(V(0.6f,0.9f,0f))}
+                SystemClock.sleep(300)
+                val dragged=main {tray.currentPlace()}!!
+                assertTrue("the drag moved it: $opened -> $dragged",dragged.x>opened.x+0.5f && dragged.y>opened.y+0.8f)
+                SystemClock.sleep(1_500)
+                assertEquals("A dragged tray must stay where it was put",dragged,main {tray.currentPlace()}!!);assertFalse(d.following)
+                r8("immersive=$immersive tray opened=$opened dragged=$dragged menu=${menu()}")
+                // The Ivy tool panel opens at its home below the view, wherever the player looks.
                 Head.testView=V(0.2f,1.5f,0.1f) to (if(immersive) V(1f,0f,-0.2f) else V(-1f,0f,0.3f))
                 SystemClock.sleep(300)
                 select("Magic Ivy");click("Draw")
                 val session=RoomIvySession.current!!
                 await("Draw did not enter planting") {session.drawing.planting}
-                fun toolsOffset()=main {d.tools?.takeIf {it.enabled}?.transform()?.position}?.let {Follow.offset(view().first,view().second,com.ivory.magicgardenspatial.domain.model.PotVector(it.x,it.y,it.z))}
-                await("The tool panel did not open in front of the view: ${toolsOffset()}",15_000) {toolsOffset()?.let {inView(it) && kotlin.math.abs(it.right)<0.12f}==true && !d.following}
-                r8("immersive=$immersive tools opened at offset ${toolsOffset()} (default ${Follow.TOOLS})")
+                fun toolsAt()=main {d.tools?.takeIf {it.enabled}?.transform()?.position}?.let {com.ivory.magicgardenspatial.domain.model.PotVector(it.x,it.y,it.z)}
+                await("The tool panel did not open at its home: ${toolsAt()} want=${home(Follow.TOOLS)}",15_000) {toolsAt()?.let {near(home(Follow.TOOLS),it,0.10f)}==true && !d.following}
+                assertTrue("below the view centre: ${toolsAt()}",toolsAt()!!.y<1.5f-0.2f)
+                r8("immersive=$immersive tools opened at ${toolsAt()} (home ${home(Follow.TOOLS)})")
                 assertTrue("the tool panel is shown",d.toolsShown)
-                // It follows the view.
-                Head.testView=V(0.2f,1.5f,0.1f) to V(0f,0f,1f)
-                await("The tool panel did not follow the view: ${toolsOffset()}",15_000) {toolsOffset()?.let {inView(it) && kotlin.math.abs(it.right)<0.12f}==true && !d.following}
-                // Its bar drags it; a drag out of view is pulled back.
+                // While an Ivy tool is active nothing follows: the player turns right round and nothing moves.
+                val toolsBefore=toolsAt()!!;val menuBefore=menu()
+                await("Following is not paused while painting") {d.followPaused}
+                Head.testView=V(0.2f,1.5f,0.1f) to (if(immersive) V(-1f,0f,0.2f) else V(1f,0f,-0.3f))
+                SystemClock.sleep(2_000)
+                assertEquals("The tool panel moved while painting",toolsBefore,toolsAt()!!)
+                assertEquals("The menu moved while painting",menuBefore,menu())
+                assertFalse(d.following);assertTrue(d.followPaused)
+                // Its bar drags it anywhere; it is not pulled back.
                 val drag=checkNotNull(com.ivory.magicgardenspatial.content.PanelDragDiagnostics.drags["Full:Toolbar"])
                 val bar=checkNotNull(main {com.ivory.magicgardenspatial.content.PanelGrabBar.bars()["RoomIvyToolbarBar"]?.entity()})
                 await("The tool panel's bar is not shown") {main {bar.enabled}}
-                val before=toolsOffset()!!
                 main {assertTrue("the bar starts a drag while painting",drag.start(bar));drag.drag(V(-0.15f,0.08f,0f));drag.release()}
-                SystemClock.sleep(900)
-                val moved=toolsOffset()!!
-                assertTrue("the drag moved it: $before -> $moved",kotlin.math.abs(moved.right-before.right)>0.08f && inView(moved))
-                main {assertTrue(drag.start(bar));drag.drag(V(0f,1.4f,0f));drag.release()}
-                await("The tool panel was not pulled back into view: ${toolsOffset()}",15_000) {toolsOffset()?.let(::inView)==true && !d.following}
-                r8("immersive=$immersive tools before=$before dragged=$moved pulledBackTo=${toolsOffset()}")
+                SystemClock.sleep(600)
+                val moved=toolsAt()!!
+                assertTrue("the drag moved it: $toolsBefore -> $moved",kotlin.math.abs(moved.x-(toolsBefore.x-0.15f))<0.01f && kotlin.math.abs(moved.y-(toolsBefore.y+0.08f))<0.01f)
+                main {assertTrue(drag.start(bar));drag.drag(V(0f,0.5f,0f));drag.release()}
+                SystemClock.sleep(1_500)
+                val high=toolsAt()!!
+                assertTrue("a drag up is kept: $moved -> $high",kotlin.math.abs(high.y-(moved.y+0.5f))<0.01f && !d.following)
+                r8("immersive=$immersive tools home=$toolsBefore dragged=$moved then=$high")
                 click("Exit Planting")
                 await("Planting did not end") {!session.drawing.planting}
                 click("Close")
@@ -1184,15 +1249,6 @@ class ImmersiveGardenInstrumentedTest {
             if(context.getSelfSpaceState()==SpaceState.FULL_SPACE) runCatching {click("Back to Workspace")}
         }
     }
-    /** Inside the visible range, with a little slack for the reach and wall rules that act after it. */
-    private fun inView(o:com.ivory.magicgardenspatial.domain.model.ViewFollow.Offset):Boolean {
-        val F=com.ivory.magicgardenspatial.domain.model.ViewFollow
-        val far=kotlin.math.sqrt(o.right*o.right+o.up*o.up+o.ahead*o.ahead)
-        val side=Math.toDegrees(kotlin.math.atan2(o.right.toDouble(),o.ahead.toDouble()))
-        val rise=Math.toDegrees(kotlin.math.asin((o.up/far).toDouble()))
-        return o.ahead>0f && kotlin.math.abs(side)<=F.MAX_SIDE_DEG+1.5 && kotlin.math.abs(rise)<=F.MAX_UP_DEG+1.5 && far in F.NEAR_M-0.03f..F.FAR_M+0.03f
-    }
-
     /** Round 8, items 3 and 6: every target a hand or the eyes can press has the system's hover effect; the kit's rocks, bushes and flowers are in. */
     @Test fun round8EveryPressTargetHasTheHoverEffectAndTheNatureKitIsInTheYard() {
         val Hover=com.pico.spatial.core.ecs.HoverEffectComponent::class.java

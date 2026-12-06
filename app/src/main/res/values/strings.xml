@@ -232,4 +232,25 @@
     <string name="guide_todo_hint_add">Tap a suggestion, then Add task.</string>
     <string name="guide_todo_hint_tick">Tick the box when it\'s done.</string>
     <string name="guide_todo_charm">Select me</string>
+    <string name="welcome_back">Welcome back</string>
+    <string name="welcome_continue">Continue</string>
+    <string name="start_over">Start over</string>
+    <string name="start_over_confirm">Start a new garden? Your current garden is saved as a backup.</string>
+    <string name="start_over_failed">The new garden could not be started. Nothing was changed.</string>
+    <string name="ivy_tool_exit">A or X exits</string>
+    <string name="ivy_tool_line">A or X exits · %1$s</string>
+    <string name="ivy_tool_wait_walls">Waiting for wall tracking</string>
+    <string name="ivy_tool_aim_wall">Aim at a wall with a controller</string>
+    <string name="ivy_tool_hold">Hold trigger to draw</string>
+    <string name="ivy_tool_aim_hold">Aim at a wall; hold trigger to draw</string>
+    <string name="ivy_tool_saved">Completed Ivy is saved</string>
+    <string name="ivy_tool_aim_stem">Aim at an ivy stem</string>
+    <string name="ivy_tool_aim_erase">Aim at an ivy stem; press trigger to erase</string>
+    <string name="ivy_tool_press_erase">Press trigger to erase this stroke</string>
+    <string name="ivy_tool_retracting">Retracting ivy</string>
+    <string name="ivy_tool_finishing">Finishing removals; release and try again</string>
+    <string name="ivy_tool_no_controller">Controller input unavailable</string>
+    <string name="ivy_unavailable">Ivy is unavailable right now.</string>
+    <string name="timer_unavailable">Timer could not be loaded or saved.</string>
+    <string name="todo_error_unavailable">Tasks are unavailable right now.</string>
 </resources>

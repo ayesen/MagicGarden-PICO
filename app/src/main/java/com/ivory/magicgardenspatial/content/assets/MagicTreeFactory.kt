@@ -39,7 +39,15 @@ internal class MagicTreeInstance(override val id:String,override val root:Entity
      * tree's parent. The panel then stands on that side of the tree, just beyond the TURNED model's box, so no turn of
      * the tree can put a branch through it. Null (the Workspace): in front of the model as it was made, as before.
      */
-    fun bindPanel(panel:Entity,scale:Float,visible:Boolean,expanded:Boolean=true,offset:Vector3=Vector3.ZERO,toward:Vector3?=null) {
+    /**
+     * 1.1.0 last round: the panel is a child of the tree, and the Immersive Garden's tree is scaled. [k] is that scale:
+     * the panel's own scale is divided by it, so it has the normal UI size in every garden, and distances that are a
+     * size of the panel or a gap in metres are divided by it too. [lean] false and [extra] are for the Workspace, where
+     * the panel does not lean to a head and may stand beside the tree ([extra]: half its width).
+     */
+    fun bindPanel(panel:Entity,scale:Float,visible:Boolean,expanded:Boolean=true,offset:Vector3=Vector3.ZERO,toward:Vector3?=null,lean:Boolean=true,extra:Float=0f) {
+        val k=root.transform().scaleVector.x.takeIf {it.isFinite() && it>0.05f} ?: 1f
+        val own=scale/k
         val anchor=checkNotNull(anchors["UI_Anchor"])
         if(panel.getParent()!=anchor) anchor.addChild(panel)
         val anchorAtRoot=anchor.convertPositionTo(Vector3.ZERO,root)
@@ -53,7 +61,8 @@ internal class MagicTreeInstance(override val id:String,override val root:Entity
         }
         val front=body.max.z+0.025f
         val profile=com.ivory.magicgardenspatial.ui.magictree.MagicTreePanels.profile(expanded)
-        val centerY=com.ivory.magicgardenspatial.ui.magictree.MagicTreePanels.centerY(body.max.y,profile)
+        // A scaled-up tree (Immersive Garden): the panel's centre at a reading height above the tree's base, not at the crown.
+        val centerY=if(k>1.05f) body.min.y+SCALED_TREE_PANEL_CENTRE_M/k else com.ivory.magicgardenspatial.ui.magictree.MagicTreePanels.centerY(body.max.y,profile)
         // v1.1 rotate bar: the panel keeps its place and direction when the tree is turned (identity when it was not).
         val counter=root.yawCounter()
         val side=toward?.let {counter.turn(Vector3(it.x,0f,it.z))}?.takeIf {it.x.isFinite() && it.z.isFinite() && kotlin.math.hypot(it.x,it.z)>0.5f}
@@ -63,22 +72,24 @@ internal class MagicTreeInstance(override val id:String,override val root:Entity
             val reach=listOf(body.min.x,body.max.x).maxOf {it*dx}+listOf(body.min.z,body.max.z).maxOf {it*dz}
             // The panel leans toward the eyes by up to PanelFacing.MAX_PITCH_DEG about its centre: half its height times
             // the sine of that is how far an edge can come back toward the tree.
-            val lean=profile.heightMeters/2*kotlin.math.sin(Math.toRadians(com.ivory.magicgardenspatial.domain.model.PanelFacing.MAX_PITCH_DEG.toDouble())).toFloat()
-            val out=reach+PANEL_CLEAR_M+lean
+            val leanBack=if(lean) profile.heightMeters/2*kotlin.math.sin(Math.toRadians(com.ivory.magicgardenspatial.domain.model.PanelFacing.MAX_PITCH_DEG.toDouble())).toFloat() else 0f
+            val out=reach+(PANEL_CLEAR_M+leanBack+extra)/k
             panel.transform().setPosition(Vector3(dx*out,centerY,dz*out)+counter.turn(offset)-anchorAtRoot).setQuaternion(counter.quat())
-                .setScaleVector(Vector3(scale,scale,scale))
+                .setScaleVector(Vector3(own,own,own))
             panel.enabled=visible && root.enabled
             return
         }
         val local=Vector3(offset.x,centerY-anchorAtRoot.y+offset.y,(front-anchorAtRoot.z).coerceAtLeast(0f)+offset.z)
         panel.transform().setPosition(counter.turn(anchorAtRoot+local)-anchorAtRoot).setQuaternion(counter.quat())
-            .setScaleVector(Vector3(scale,scale,scale))
+            .setScaleVector(Vector3(own,own,own))
         panel.enabled=visible && root.enabled
     }
 }
 
 /** How far in front of the turned model's box the Magic Tree's panel stands in the gardens (tree units). */
 internal const val PANEL_CLEAR_M = 0.04f
+/** The height of the panel's centre above the base of a scaled-up Magic Tree (metres): a little below standing eye level. */
+internal const val SCALED_TREE_PANEL_CENTRE_M = 1.25f
 
 internal class MagicTreeFactory(private val loader:AssetModelLoader) {
     suspend fun create(id:String,pose:PotTransform,height:Float,parent:Entity,

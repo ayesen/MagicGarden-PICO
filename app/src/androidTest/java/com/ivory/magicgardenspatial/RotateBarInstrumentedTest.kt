@@ -83,7 +83,7 @@ class RotateBarInstrumentedTest {
         context.startActivity(context.packageManager.getLaunchIntentForPackage(context.packageName)!!)
         await("Menu did not appear",120_000) {nodes().any {matches(it,"Enter Garden")}}
         val shared=checkNotNull(GardenInputDiagnostics.scene?.get())
-        await("The Magic Tree panel did not appear",120_000) {main {shared.panelBar(PanelKey.Magic)?.shown==true}}
+        await("The Magic Tree panel did not appear",120_000) {main {shared.shownPanel(PanelKey.Magic)!=null}}
         SystemClock.sleep(2_000) // The Workspace grow-in ends.
         val sharedBar=checkNotNull(d.rotateBars["Shared:"+SpatialObjectType.MAGIC_TREE.name])
         val tree=checkNotNull(main {shared.magicTree()})
@@ -96,7 +96,8 @@ class RotateBarInstrumentedTest {
         await("The rotate bar did not appear with the expanded panel") {main {sharedBar.shown}}
         assertNull("The rotate bar is not a plant target",main {shared.resolve(sharedBar.entity())})
         val before=quietSaves()
-        val panelBar=checkNotNull(main {shared.panelBar(PanelKey.Magic)?.entity()})
+        // 1.1.0 last round: no panel bar in the Workspace; the panel itself is read.
+        val panelBar=checkNotNull(main {shared.shownPanel(PanelKey.Magic)})
         val yaw0=main {yawDeg(tree.root)};val at0=main {world(tree.root)}
         val panelRight=main {right(panelBar)};val treeRight=main {right(tree.root)}
         // One end tap = one step of 10 degrees; the other end turns back.
@@ -128,7 +129,7 @@ class RotateBarInstrumentedTest {
         click("Enter Garden")
         await("Garden did not open",120_000) {nodes().any {matches(it,"Back to Workspace")} && RoomGardenScene.current!=null}
         val scene=checkNotNull(RoomGardenScene.current)
-        await("The Magic Tree did not arrive",180_000) {main {scene.panelBar(SpatialObjectType.MAGIC_TREE)?.shown==true}}
+        await("The Magic Tree did not arrive",180_000) {main {scene.shownPanel(SpatialObjectType.MAGIC_TREE)!=null}}
         val beforeFull=quietSaves()
         val fullBar=checkNotNull(d.rotateBars[SpatialObjectType.MAGIC_TREE.name])
         val fullTree=checkNotNull(main {scene.plant(SpatialObjectType.MAGIC_TREE)})
@@ -180,7 +181,7 @@ class RotateBarInstrumentedTest {
         context.startActivity(context.packageManager.getLaunchIntentForPackage(context.packageName)!!)
         await("Menu did not appear",120_000) {nodes().any {matches(it,"Enter Garden")}}
         val shared=checkNotNull(GardenInputDiagnostics.scene?.get())
-        await("The Magic Tree panel did not appear",120_000) {main {shared.panelBar(PanelKey.Magic)?.shown==true}}
+        await("The Magic Tree panel did not appear",120_000) {main {shared.shownPanel(PanelKey.Magic)!=null}}
         SystemClock.sleep(2_000) // The Workspace grow-in ends.
 
         // ---- Workspace: the front (+z) edge of the footprint, plus the margin, unless the volume ends before it.
@@ -220,7 +221,7 @@ class RotateBarInstrumentedTest {
         click("Enter Garden")
         await("Garden did not open",120_000) {nodes().any {matches(it,"Back to Workspace")} && RoomGardenScene.current!=null}
         val scene=checkNotNull(RoomGardenScene.current)
-        await("The Magic Tree did not arrive",180_000) {main {scene.panelBar(SpatialObjectType.MAGIC_TREE)?.shown==true}}
+        await("The Magic Tree did not arrive",180_000) {main {scene.shownPanel(SpatialObjectType.MAGIC_TREE)!=null}}
         SystemClock.sleep(2_500) // The plants have grown in: full size and bounds.
         val fullTypes=main {types.filter {scene.plant(it)?.root?.enabled==true}}
         assertTrue(SpatialObjectType.MAGIC_TREE in fullTypes)

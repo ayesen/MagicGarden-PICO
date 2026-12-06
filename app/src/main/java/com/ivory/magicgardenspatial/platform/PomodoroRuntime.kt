@@ -34,7 +34,7 @@ class PomodoroRuntime(filesDir: File, private val config: PomodoroConfig = Pomod
                 catch (e: CancellationException) { throw e }
                 catch (e: Exception) {
                     if (mutableError.value == null) Log.e("MagicGardenTimer", "TIMER_UNAVAILABLE saved file preserved", e)
-                    mutableError.value = "Timer could not be loaded or saved."
+                    mutableError.value = com.ivory.magicgardenspatial.domain.text.Str.TIMER_UNAVAILABLE.text()
                 }
                 delay(1000)
             }

@@ -74,7 +74,8 @@ internal fun TodoPanel(tasks: TodoTaskState, visible: List<TodoTask>, editor: To
                     if(editor.editingId!=null) MagicButton(Str.CANCEL.text(),onCancel,enabled=enabled,compact=true,style=MagicButtonStyle.Quiet)
                 }
             }
-            val error=editor.error ?: tasks.error
+            // 1.1.0: the store's own line is an English diagnostic; the player gets one line in their language.
+            val error=editor.error ?: tasks.error?.let {Str.TODO_ERROR_UNAVAILABLE.text()}
             if(error!=null && tasks.status!=TaskStatus.RecoveryRequired)
                 Text(error,color=GardenPalette.TomatoCoral,fontSize=GardenType.Caption,maxLines=2)
             if(visible.isEmpty() && tasks.status==TaskStatus.Ready) {

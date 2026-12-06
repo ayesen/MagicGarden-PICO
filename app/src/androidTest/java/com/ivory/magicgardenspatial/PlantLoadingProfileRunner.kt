@@ -21,6 +21,7 @@ class PlantLoadingProfileRunner : AndroidJUnitRunner() {
         }
         android.util.Log.i("MagicGardenBenchmark","PROFILE files=$directory modelCache=$modelCache liveFilesReadOnly=true")
         com.ivory.magicgardenspatial.ui.hud.SystemMenuDiagnostics.pinOpen=true // v1.1: tests written for the always-open menu.
+        com.ivory.magicgardenspatial.platform.WelcomeBack.skipCard=true // 1.1.0: these tests are not about the welcome-back card.
         return super.newApplication(cl,className,isolated)
     }
 }

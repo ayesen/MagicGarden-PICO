@@ -12,6 +12,8 @@ internal object GardenDecorDiagnostics {
     @Volatile var walls: (() -> List<com.ivory.magicgardenspatial.domain.decor.WallFace>)? = null
     /** Round 7: a panel is gliding after the view now; thumbstick calls handled since the app started. */
     @Volatile var following = false
+    /** 1.1.0: following is paused now (an Ivy tool is active, or something is dragged). */
+    @Volatile var followPaused = false
     /** Test/diagnostic: the Magic Ivy slot's count as last drawn (placed, capacity). */
     @Volatile var ivyCount: Pair<Int, Int>? = null
     @Volatile var summons = 0
