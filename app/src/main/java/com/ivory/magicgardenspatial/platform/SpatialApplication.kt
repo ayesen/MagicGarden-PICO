@@ -11,6 +11,11 @@ class SpatialApplication : Application() {
                 stream.readNBytes(com.ivory.magicgardenspatial.data.repository.RewardTableCodec.MAX_BYTES+1))
         }}
     }
+    /** v1.1 Inventory: every plant the packaged reward table can unlock (an item with no stage has no card). */
+    val rewardTablePlants:Set<com.ivory.magicgardenspatial.domain.progression.PlantTypeId> by lazy {
+        rewardConfiguration.getOrNull()?.stages.orEmpty().flatMap { it.rewards }
+            .filterIsInstance<com.ivory.magicgardenspatial.domain.progression.PlantReward.UnlockPlant>().map { it.type }.toSet()
+    }
     val developerProfiles by lazy {
         DeveloperProfiles(filesDir,(applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE)!=0,
             rewardConfiguration.getOrElse {com.ivory.magicgardenspatial.domain.progression.PlantRewardConfiguration.fromRewardTable(emptyList())},
@@ -33,8 +38,13 @@ class SpatialApplication : Application() {
         com.ivory.magicgardenspatial.ui.hud.MainHudPlacementStore(
             com.ivory.magicgardenspatial.data.repository.FileLayoutRepository(java.io.File(filesDir,"tree-ui-layout-v1.properties")))
     }
+    /** v1.1: where the player dragged the plant panels and the Ivy toolbar. Panel positions only. */
+    val panelLayout by lazy { PanelLayoutStore(filesDir) }
     val roomMenuPlacement by lazy { uiPlacement("room-menu-ui-layout-v1.properties") }
     val roomTreePlacement by lazy { uiPlacement("room-tree-ui-layout-v1.properties") }
+    /** v1.1: where the player put the system button, one new file per space. The old menu position files are left as they are. */
+    val systemButtonShared by lazy { uiPlacement("system-button-shared-v1.properties") }
+    val systemButtonFull by lazy { uiPlacement("system-button-full-v1.properties") }
     private fun uiPlacement(name:String)=com.ivory.magicgardenspatial.ui.hud.MainHudPlacementStore(
         com.ivory.magicgardenspatial.data.repository.FileLayoutRepository(java.io.File(filesDir,name)))
     private val placementDirectories=mutableMapOf<String,java.io.File>()
@@ -49,12 +59,31 @@ class SpatialApplication : Application() {
     val magicTreeFull get()=plantPlacements().fullMagic
     val roomLayout get()=plantPlacements().room
     val roomGarden = com.ivory.magicgardenspatial.ui.roomgarden.RoomGardenNavigation()
+    override fun onConfigurationChanged(newConfig:android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        AppLanguage.systemChanged()
+    }
     override fun onCreate() {
         super.onCreate()
         StartupTrace.mark("APPLICATION_CREATE")
+        // v1.1 localization: the language is chosen before any panel is drawn.
+        AppLanguage.install(this)
+        RoomMeadow.install(this)
         // Restore before either space or productivity service can submit events. File IO stays on IO.
         kotlinx.coroutines.runBlocking(kotlinx.coroutines.Dispatchers.IO) { productivityRewards }
         android.util.Log.i("MagicGardenProgression", "PROGRESSION_READY stage=${productivityRewards.state.value.bottle?.rewardStage} energy=${productivityRewards.state.value.bottle?.energy} error=${productivityRewards.storageError.value}")
+        // v1.1 Magic Door: its supplied model, when the packaged manifest lists one (a few hundred bytes of text).
+        runCatching {
+            val models=com.ivory.magicgardenspatial.domain.ivy.CourtyardModels
+            val listed=assets.open(models.MANIFEST).bufferedReader().use { models.manifest(it.readText()) }[models.MAGIC_DOOR]
+            com.ivory.magicgardenspatial.content.MagicDoor.asset=listed?.let {
+                com.ivory.magicgardenspatial.domain.model.SpatialAssetDefinition(it.id,"${models.FOLDER}/${it.file}",it.sha256,it.bytes,1f,com.ivory.magicgardenspatial.content.MagicDoor.HEIGHT) }
+        }
+        // v1.1 audio: silent unless sound files are packaged in assets/audio.
+        AssetSoundEngine.install(this)
+        AssetMusicEngine.install(this)
+        AudioSettingsPersistence.install(this)
+        com.ivory.magicgardenspatial.ui.developer.RoomDimSpike.start(this) // DEV spike; Off unless chosen in a debug build.
         launch(::mainApp)
     }
 }

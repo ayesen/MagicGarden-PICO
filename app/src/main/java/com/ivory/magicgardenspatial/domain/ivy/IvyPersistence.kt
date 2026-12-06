@@ -84,14 +84,49 @@ object IvySpatialBinding {
             else -> return null
         }
         val stage=s.path.points.map(pose::toStage)
+        val normal=pose.directionToStage(s.wall.normal)
+        // Round 8 (2026-12-05): a stroke found again through its world anchor is compared with the wall as the
+        // headset detects it NOW. Real tracking puts the anchor and the plane a few centimetres and degrees apart
+        // (the exact test below asked for 1 mm and 1.15 degrees and failed on the headset, also seconds after the
+        // stroke was drawn). The stroke must still lie on exactly one detected wall, every point and every
+        // segment over its surface; only the distance to that surface and the tilt have physical tolerances.
+        // Exact for the Stage of this session and for the emulator's scene, as before.
         val matches=walls.values.filter {w -> w.valid && (anchored || simulated || w.id==s.path.planeId) &&
-            abs(w.pose.directionToStage(w.normal).dot(pose.directionToStage(s.wall.normal)))>0.9998f &&
-            stage.map(w.pose::toLocal).let {p ->p.all(w::contains) && p.zipWithNext().all {(a,b)->w.covers(a,b)}} }
+            if(anchored) onWall(w,stage,normal)
+            else abs(w.pose.directionToStage(w.normal).dot(normal))>0.9998f &&
+                stage.map(w.pose::toLocal).let {p ->p.all(w::contains) && p.zipWithNext().all {(a,b)->w.covers(a,b)}} }
         if(matches.size!=1) return null // Includes missing wall, geometry hole and ambiguous localization.
         val id="ivy-restored-${s.path.id}"
         val path=s.path.copy(planeId=id)
         val wall=s.wall.copy(id=id,local=s.wall.local.copy(id=id),pose=pose)
         return Bound(path,wall,when {anchored->"world-anchor";s.session==session->"current-stage";else->"emulator-scene"})
+    }
+    /** Anchored restore: how far a relocated stroke may be from the detected wall's surface, and how tilted. */
+    const val ANCHOR_PLANE_M=0.05f
+    const val ANCHOR_COS=0.9962f // 5 degrees
+    /** How a relocated stroke lies on a detected wall: tilt, greatest distance from its surface, points over it. */
+    data class Fit(val wall:String,val tiltDeg:Float,val offPlaneM:Float,val pointsOver:Int,val points:Int,val covered:Boolean) {
+        val ok:Boolean get()=tiltDeg<=ANCHOR_TILT_DEG && offPlaneM<=ANCHOR_PLANE_M && pointsOver==points && covered
+    }
+    val ANCHOR_TILT_DEG:Float=Math.toDegrees(kotlin.math.acos(ANCHOR_COS.toDouble())).toFloat()
+    fun fit(w:IvyWall,stage:List<SurfacePoint>,normal:SurfacePoint):Fit {
+        val n=w.normal
+        val cos=abs(w.pose.directionToStage(n).dot(normal)).coerceIn(0f,1f)
+        val origin=w.local.triangles().first()[0]
+        val local=stage.map(w.pose::toLocal)
+        val off=local.map {(it-origin).dot(n)}
+        val flat=local.zip(off) {p,d ->p-n*d}
+        val over=flat.count(w::contains)
+        return Fit(w.id,Math.toDegrees(kotlin.math.acos(cos.toDouble())).toFloat(),off.maxOfOrNull {abs(it)} ?: 0f,over,flat.size,
+            over==flat.size && flat.zipWithNext().all {(a,b)->w.covers(a,b)})
+    }
+    private fun onWall(w:IvyWall,stage:List<SurfacePoint>,normal:SurfacePoint)=
+        abs(w.pose.directionToStage(w.normal).dot(normal))>=ANCHOR_COS && fit(w,stage,normal).ok
+    /** Diagnostics: for a stroke whose anchor is loaded, the best-fitting detected walls (nearest surface first). */
+    fun explain(s:IvySavedStroke,walls:Map<String,IvyWall>,anchor:IvyWallPose?):List<Fit> {
+        if(anchor==null || s.anchorId==null) return emptyList()
+        val pose=relocated(s,anchor);val stage=s.path.points.map(pose::toStage);val normal=pose.directionToStage(s.wall.normal)
+        return walls.values.filter {it.valid}.map {fit(it,stage,normal)}.sortedWith(compareBy({it.tiltDeg>ANCHOR_TILT_DEG},{it.offPlaneM}))
     }
     fun eligible(snapshot:IvySnapshot,capacity:Int)=snapshot.strokes.takeLast(capacity.coerceIn(0,10))
 }

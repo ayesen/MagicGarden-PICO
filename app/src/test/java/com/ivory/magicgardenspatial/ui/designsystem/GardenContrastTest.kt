@@ -67,6 +67,13 @@ class GardenContrastTest {
         assertTrue(GardenField.Text==GardenSurfaces.Gold.text && GardenField.Text==GardenPalette.ForestInk)
         assertTrue(GardenField.Placeholder==GardenPalette.ForestInk.copy(alpha=GardenField.Placeholder.alpha) && GardenField.Placeholder.alpha<1f)
     }
+    @Test fun theTodoCheckMarkIsClearOnThePanelAndItsTickIsClearOnTheMark() {
+        // Open: cream outline on the dark panel. Done: solid cream with a dark tick.
+        assertTrue(contrast(GardenCheck.Mark,GardenSurfaces.Panel.background)>=7.0)
+        assertTrue(contrast(GardenCheck.OnMark,GardenCheck.Mark)>=7.0)
+        // The guide's gold ring is drawn on the dark panel, not on the cream mark.
+        assertTrue(contrast(GardenPalette.MagicGold,GardenSurfaces.Panel.background)>=4.5)
+    }
     @Test fun activeControllerButtonLabelsHaveStrongContrast() {
         assertTrue(contrast(GardenPalette.ForestInk,GardenPalette.MagicGold)>=4.5)
         assertTrue(contrast(GardenPalette.ForestInk,GardenPalette.SageGreen)>=4.5)

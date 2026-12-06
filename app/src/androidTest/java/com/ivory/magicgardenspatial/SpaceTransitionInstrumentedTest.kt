@@ -51,6 +51,9 @@ class SpaceTransitionInstrumentedTest {
     }
     private fun launch() {
         check((ctx.applicationContext as com.ivory.magicgardenspatial.platform.SpatialApplication).filesDir.name.startsWith("ui-qa-"))
+        // 2026-12-05: likewise the Inventory card of the first room-garden visit (its own flags, on this isolated
+        // profile only); OnboardingGuideInstrumentedTest covers the card.
+        (ctx.applicationContext as com.ivory.magicgardenspatial.platform.SpatialApplication).developerProfiles.services.value.inventoryGuide.update {it.copy(cardSeen=true,inventoryOpened=true)}
         // 5B: these layout/transition checks assume the ordinary collapsed panels. On a fresh isolated profile,
         // end the tour first (guide flags only); OnboardingGuideInstrumentedTest covers the tour itself.
         (ctx.applicationContext as com.ivory.magicgardenspatial.platform.SpatialApplication).developerProfiles.services.value.onboarding.let { guide ->
@@ -69,7 +72,7 @@ class SpaceTransitionInstrumentedTest {
         await("Shared models and UI") {main {
             ctx.getSelfSpaceState()==SpaceState.SHARED_SPACE &&
                 types.all {GardenInputDiagnostics.scene?.get()?.plantRoot(it)!=null} &&
-                com.ivory.magicgardenspatial.ui.hud.MainHudDiagnostics.native.enabled && TreePanelDiagnostics.sharedVisible
+                MenuProbe.enabled && TreePanelDiagnostics.sharedVisible
         }}
     }
     private fun full() {
@@ -229,6 +232,9 @@ class SpaceTransitionInstrumentedTest {
     }
     @Test fun repeatedTransitionsAndProcessRestartPreserveOwnershipAndState()=runBlocking {
         val phase=InstrumentationRegistry.getArguments().getString("spacePhase")!!.toInt()
+        // MVP B1 rule: a plant without a surface receipt is set on a detected surface once, on a garden entry with planes.
+        // This probe checks that navigation alone moves nothing, so its clone starts with every plant already settled.
+        if(phase==1) assertTrue(app.developerProfiles.services.value.fullSurface.settle(SpatialObjectType.values().filter {it.name in setOf("MAGIC_TREE","TODO_TREE","TOMATO_CLOCK")}.toSet()))
         launch();readyShared();assertMode(VisualSpace.Shared)
         val placements=placementValues()
         val progression=File(app.filesDir,"progression-v1.bin").readBytes()
@@ -257,6 +263,9 @@ class SpaceTransitionInstrumentedTest {
 
     @Test fun magicTreeAnchorsFollowMovementAndRestoreAcrossProcessRestart()=runBlocking {
         val resume=InstrumentationRegistry.getArguments().getString("magicPhase")=="resume"
+        // MVP B1 rule (newer than this probe): unsettled plants are set on a surface once on a garden entry. The probe
+        // checks that nothing else moves, so its clone starts with every plant settled.
+        if(!resume) assertTrue(app.developerProfiles.services.value.fullSurface.settle(SpatialObjectType.values().filter {it.name in setOf("MAGIC_TREE","TODO_TREE","TOMATO_CLOCK")}.toSet()))
         launch();readyShared();assertMode(VisualSpace.Shared)
         val rewardOwner=app.productivityRewards
         if(InstrumentationRegistry.getArguments().getString("magicCapture")=="true") {
@@ -270,7 +279,7 @@ class SpaceTransitionInstrumentedTest {
             val all=descendants(root)
             assertEquals(4,all.count {it.getName().startsWith("MagicTreeAnchor_")})
             val anchor=all.single {it.getName()=="MagicTreeAnchor_UI_Anchor"}
-            val panel=anchor.getChildren().single {it.enabled}
+            val panel=anchor.getChildren().single {it.enabled && !it.getName().contains("PanelBar")} // the drag bar (v1.1) is a sibling
             assertTrue(effective(panel))
             val body=all.single {it.getName()=="MagicTree_Body"}
             assertEquals(height,body.getVisualBounds(root,true,true).size.y,0.002f)
@@ -454,7 +463,7 @@ class SpaceTransitionInstrumentedTest {
         inst.runOnMainSync {
             val (_,roots)=rowRoots(full);val root=checkNotNull(roots[SpatialObjectType.MAGIC_TREE])
             val anchor=root.getChildren().single {it.getName()=="MagicTreeAnchor_UI_Anchor"}
-            val panel=anchor.getChildren().single {it.enabled}
+            val panel=anchor.getChildren().single {it.enabled && !it.getName().contains("PanelBar")} // the drag bar (v1.1) is a sibling
             val center=panel.convertPositionTo(Vector3.ZERO,root)
             val profile=com.ivory.magicgardenspatial.ui.magictree.MagicTreePanels.profile(expanded)
             val hollow=root.getChildren().single {it.getName()=="MagicTreeAnchor_Hollow_Center"}.convertPositionTo(Vector3.ZERO,root)
@@ -491,7 +500,10 @@ class SpaceTransitionInstrumentedTest {
                     val hits=checkNotNull(owner.scene).rayCast(Vector3(position.x,position.y,if(full) .2f else .9f),Vector3(0f,0f,-1f),4f,
                         com.pico.spatial.core.ecs.simulation.CollisionCastHitMode.ALL,com.pico.spatial.core.ecs.simulation.CollisionGroup(),owner).results
                     Log.i("MagicGardenQa","NEARBY_PLANT_RAY full=$full type=$type hits=${hits.map {it.entity.getName()+":"+it.distance}}")
-                    assertEquals("Neighbor gets its own nearest hit",root,hits.minByOrNull {it.distance}?.entity)
+                    // 2026-12-04: a decoration the player has put in front of a plant is not a neighbour of the row. Whether it
+                    // is in the scene when this ray is cast depends on when the decorations finish loading (seen both ways).
+                    val decor=listOf("MushroomCluster_","GrassPatch_","Meadow_","MoonbellLantern_","MagicDoor_")
+                    assertEquals("Neighbor gets its own nearest hit",root,hits.filter {h -> decor.none {h.entity.getName().startsWith(it)}}.minByOrNull {it.distance}?.entity)
                 }
             }
             val magic=checkNotNull(roots[SpatialObjectType.MAGIC_TREE])
@@ -543,8 +555,8 @@ class SpaceTransitionInstrumentedTest {
         click("Magic Tree compact nourishment");polishLabels("Collapse Magic Tree");lowerCanopyPanel(true,false)
         click("Collapse Magic Tree");overlappingUiProbe(false,true);overlappingUiProbe(false,false)
         inst.runOnMainSync {
-            val hud=checkNotNull(com.ivory.magicgardenspatial.ui.hud.MainHudDiagnostics.scene?.get())
-            hud.diagnoseGrabRegion();assertTrue(com.ivory.magicgardenspatial.ui.hud.MainHudDiagnostics.titleRayHit)
+            // v1.1: the menu's grab region is the system button's native tap and grab target.
+            assertTrue(checkNotNull(MenuProbe.entry).native())
         }
         full();checkRowAndRays(true);lowerCanopyPanel(false,true)
         click("Magic Tree compact nourishment");polishLabels("Collapse Magic Tree");lowerCanopyPanel(true,true)
@@ -564,8 +576,11 @@ class SpaceTransitionInstrumentedTest {
         Unit
     }
     @Test fun calibratedUserMovesSurviveOneTimeRecalibrationAndProcessRestart()=runBlocking {
-        launch();readyShared()
         val phase=InstrumentationRegistry.getArguments().getString("placementPhase") ?: "move"
+        // MVP B1 rule: a real release marks the plant as placed by the player, so the one-time surface placement never
+        // moves it again. This probe moves plants by writing the store directly, so it records that receipt itself.
+        if(phase=="move") assertTrue(app.developerProfiles.services.value.fullSurface.settle(SpatialObjectType.values().filter {it.name in setOf("MAGIC_TREE","TODO_TREE","TOMATO_CLOCK")}.toSet()))
+        launch();readyShared()
         val id=app.developerProfiles.services.value.id
         assertFalse(com.ivory.magicgardenspatial.data.developer.QaPlantPlacement.recalibrate(app.filesDir,id,true).applied)
         val marker=File(app.filesDir,"placement-move-check.txt")
@@ -617,8 +632,10 @@ class SpaceTransitionInstrumentedTest {
         val token=checkNotNull(controller.state.value.confirmation).token
         controller.confirm(token)
         await("Player placement source restored") {app.developerProfiles.services.value.id=="player" && app.plantPlacements().directory==app.filesDir}
-        val expectedFull=com.ivory.magicgardenspatial.data.repository.FileLayoutRepository(File(app.filesDir,"magic-tree-full-v1.properties")).load()!!.single().transform.position.x
-        await("Recreated Full plants use original Player poses") {main {runCatching {
+        // The Player record is read at each check: with no surface receipt in this clone, the MVP B1 one-time surface
+        // placement may rewrite it once after the return (a rule newer than this probe); scene and record must agree.
+        fun expectedFull()=com.ivory.magicgardenspatial.data.repository.FileLayoutRepository(File(app.filesDir,"magic-tree-full-v1.properties")).load()!!.single().transform.position.x
+        await("Recreated Full plants use original Player poses") {val expectedFull=expectedFull();main {runCatching {
             RoomGardenScene.livePlants.get()==3 && kotlin.math.abs(checkNotNull(rowRoots(true).second[SpatialObjectType.MAGIC_TREE]).transform().position.x-expectedFull)<.001f
         }.getOrDefault(false)}}
         inst.runOnMainSync {

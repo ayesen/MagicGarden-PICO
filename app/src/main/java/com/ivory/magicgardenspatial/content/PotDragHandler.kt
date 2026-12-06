@@ -30,6 +30,7 @@ internal class PotDragHandler(private val scene: PlantInteractionScene,private v
         release("PREVIOUS_DRAG_CANCELLED")
         val pot=scene.resolve(hit) ?: return
         activeId=pot.id; pot.dragging(true); select(pot.id)
+        com.ivory.magicgardenspatial.domain.audio.GardenAudio.cues.pickedUp()
         Log.i(GARDEN_TAG,"OBJECT_SELECTED type=${pot.type} id=${pot.id} entity=${pot.root.id}")
     }
     fun drag(amount: Offset3D,hit: Entity?) {
@@ -48,6 +49,7 @@ internal class PotDragHandler(private val scene: PlantInteractionScene,private v
         scene.get(id)?.let { pot ->
             pot.dragging(false)
             val snapshot=pot.snapshotObject(); changed(snapshot)
+            com.ivory.magicgardenspatial.domain.audio.GardenAudio.cues.released()
             Log.i(GARDEN_TAG,"$reason id=$id transform=${snapshot.transform}")
         }
     }

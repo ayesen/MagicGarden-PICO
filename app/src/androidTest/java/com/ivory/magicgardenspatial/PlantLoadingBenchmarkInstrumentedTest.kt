@@ -12,7 +12,6 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.ivory.magicgardenspatial.content.GardenInputDiagnostics
 import com.ivory.magicgardenspatial.domain.model.SpatialObjectType
-import com.ivory.magicgardenspatial.ui.hud.MainHudDiagnostics
 import org.json.JSONObject
 import org.junit.Assert.*
 import org.junit.Test
@@ -54,7 +53,7 @@ class PlantLoadingBenchmarkInstrumentedTest {
         val result=JSONObject().put("pid",Process.myPid()).put("processStartMonoMs",origin)
         val context=inst.targetContext
         context.startActivity(context.packageManager.getLaunchIntentForPackage(context.packageName)!!)
-        await("Main Menu native visibility") {MainHudDiagnostics.native.enabled && nodes().any {label(it,"Enter Garden")}}
+        await("Main Menu native visibility") {MenuProbe.enabled && nodes().any {label(it,"Enter Garden")}}
         result.put("menuMs",SystemClock.elapsedRealtime()-origin)
         var treeAt:Long?=null;var clockAt:Long?=null
         await("Both attached plant models") {
@@ -81,7 +80,7 @@ class PlantLoadingBenchmarkInstrumentedTest {
         click("Collapse To-Do Tree")
         val clockStart=SystemClock.elapsedRealtime()
         tap(SpatialObjectType.TOMATO_CLOCK)
-        await("Native Pomodoro panel") {nodes().any {label(it,"Pomodoro Potato Plant")} && nodes().any {label(it,"Collapse") && it.config.contains(SemanticsActions.OnClick)}}
+        await("Native Pomodoro panel") {nodes().any {label(it,"Pomodoro Plant")} && nodes().any {label(it,"Collapse") && it.config.contains(SemanticsActions.OnClick)}}
         click("Collapse")
         result.put("pomodoroUiMs",SystemClock.elapsedRealtime()-origin).put("pomodoroTapResponseMs",SystemClock.elapsedRealtime()-clockStart)
         android.util.Log.i("MagicGardenBenchmark","PLANT_LOADING_RESULT $result")

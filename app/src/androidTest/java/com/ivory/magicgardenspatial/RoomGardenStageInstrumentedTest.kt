@@ -132,9 +132,14 @@ class RoomGardenStageInstrumentedTest {
                     RoomGardenScene.livePlants.get()==3
             }
             assertTrue("At most one Stage plane subscription",RoomPlaneSession.liveSubscriptions.get() in 0..1)
-            click("Show detected planes")
-            click("Hide detected planes")
-            click("Retry tracking")
+            // The surface-placement debug panel is hidden in production (DeveloperFeatures.surfacePlacementDebugUi stays false);
+            // its controls are exercised only when a build shows it.
+            val debugUi=com.ivory.magicgardenspatial.platform.DeveloperFeatures.surfacePlacementDebugUi
+            if(debugUi) {
+                click("Show detected planes")
+                click("Hide detected planes")
+                click("Retry tracking")
+            }
             assertTrue("Retry must not duplicate plane subscriptions",RoomPlaneSession.liveSubscriptions.get() in 0..1)
             if(cycle==0) {
                 // Actual SDK simulator callbacks, never an app-injected synthetic plane.
@@ -183,8 +188,10 @@ class RoomGardenStageInstrumentedTest {
                         assertEquals(hit.point.y,result.objectPose.transform.position.y+footprint.min.y,0.001f)
                     }
                     android.util.Log.i("MagicGardenSurface","SDK_SIMULATED_PLACEMENT_MATH_PASS typedPlants=2 noProductionSave=true")
-                    click("Place Potato"); click("Cancel placement")
-                    click("Place Tree"); click("Cancel placement")
+                    if(debugUi) {
+                        click("Place Potato"); click("Cancel placement")
+                        click("Place Tree"); click("Cancel placement")
+                    }
                 } finally { subscription.cancel() }
             }
             // Real Stage attachment actions; shared-window canvases are excluded by ancestor semantics.

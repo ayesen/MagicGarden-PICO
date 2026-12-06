@@ -27,7 +27,10 @@ data class IvyPlantingUiState(val planting:Boolean=false,val paths:Int=0,val sta
 }
 
 /** Stage-session owner. Native callbacks only cache snapshots; all ECS/drawing work stays on main. */
-internal class RoomIvySession(private val planes:RoomPlaneSession, private val context:android.content.Context):RoomGardenFeature {
+internal class RoomIvySession(private val planes:IvySurfaceSource, private val context:android.content.Context):RoomGardenFeature {
+    /** v1.1 Immersive Garden: fixed panels, its own stroke file, no anchors. False = the real-room garden, unchanged. */
+    private val virtual=planes.virtual
+    private fun com.ivory.magicgardenspatial.platform.GardenDataServices.strokes()=strokes(virtual)
     private val application=context.applicationContext as com.ivory.magicgardenspatial.platform.SpatialApplication
     private val progression get()=application.productivityRewards
     private var capacityEpoch:String?=null
@@ -79,14 +82,14 @@ internal class RoomIvySession(private val planes:RoomPlaneSession, private val c
     // Explicit development fallback only for the measured PICO x86 emulator, never real hardware.
     private val emulatorFallback=debuggable && android.os.Build.HARDWARE=="ranchu" && android.os.Build.MODEL=="swan_oversea_x86_64"
     private fun createRenderer(owner:com.ivory.magicgardenspatial.platform.GardenDataServices):IvyPathRenderer {
-        val store=owner.ivy
+        val store=owner.strokes()
         val lease=store.generation
         return IvyPathRenderer(checkNotNull(root),context,::effectiveCapacity,accepted={path,wall ->
             if(commitHold?.first==path.id) commitHold=null // QA2 P0-A: committed on the wall it was drawn on.
             if(store.state.value.snapshot.strokes.none {it.path.id==path.id}) {
                 sessionFrames.commit(path,wall)
                 val saved=IvySavedStroke(path,path.id,wall,stageSession,
-                    if(emulatorFallback) IvySpatialBinding.scene(planes.wallGeometry().values) else null)
+                    if(emulatorFallback && !virtual) IvySpatialBinding.scene(planes.wallGeometry().values) else null)
                 val durable=store.accept(saved,lease)
                 scope.launch {
                     try {
@@ -95,6 +98,7 @@ internal class RoomIvySession(private val planes:RoomPlaneSession, private val c
                         Log.i(TAG,"IVY_PERSISTED profile=${owner.id} accepted=${path.id} ids=${store.state.value.snapshot.strokes.map {it.path.id}} count=${store.state.value.snapshot.strokes.size} nextId=${store.state.value.snapshot.nextId}")
                         // Source is already durable if localization/anchor creation is unavailable.
                         if(persistenceOwner!==owner || application.developerProfiles.services.value!==owner) return@launch
+                        if(virtual) return@launch // A panel stroke is restored by its fixed panel ID; no world anchor.
                         val reference=anchors.create(saved)
                         if(reference!=null && lease==store.generation && store.allowsRestoration(path.id) && persistenceOwner===owner && application.developerProfiles.services.value===owner)
                             store.anchor(path.id,reference.first,reference.second).await()
@@ -117,30 +121,30 @@ internal class RoomIvySession(private val planes:RoomPlaneSession, private val c
     }
     private fun syncSaved(walls:Map<String,IvyWall>) {
         val owner=application.developerProfiles.services.value
-        if(owner!==persistenceOwner || storeGeneration!=owner.ivy.generation) {
+        if(owner!==persistenceOwner || storeGeneration!=owner.strokes().generation) {
             switchingProfile=true
             try {exit()} finally {switchingProfile=false}
             renderer?.close();drawing.clearCompleted();anchors.close()
             restoredWalls=emptyMap();bindings=emptyList();bindingKey=null;removedSaved.clear();unresolvedIds=emptySet()
             sessionFrames.clear();heldIds=emptySet();refusedRebinds.clear()
             persistenceOwner=owner;persistenceStarted=false
-            storeGeneration=owner.ivy.generation;restoreWindow=IvyRestoreWindow()
+            storeGeneration=owner.strokes().generation;restoreWindow=IvyRestoreWindow()
             renderer=createRenderer(owner)
         }
-        val state=owner.ivy.state.value
+        val state=owner.strokes().state.value
         if(!state.ready) return
         if(!persistenceStarted) {
             IvyRestoreTrace.mark("STORE_OBSERVED","count=${state.snapshot.strokes.size} readMs=${state.readNanos/1e6} validationMs=${state.validationNanos/1e6}")
             drawing.reserveIds(state.snapshot.nextId)
             // Plant loading can attach this feature before environmental tracking is ready.
-            if(walls.isNotEmpty() && planes.trackingRunning()) {anchors.start(state.snapshot.strokes);persistenceStarted=true}
+            if(walls.isNotEmpty() && planes.trackingRunning()) {if(!virtual) anchors.start(state.snapshot.strokes);persistenceStarted=true}
         }
         val capacity=effectiveCapacity()
         val retainedIds=renderer?.retainedIds().orEmpty().toSet()
         // A newer unresolved record cannot hide a still-active owner when another stroke saves.
         // Rendering ownership ends through retraction, not through the persistence selection window.
         val selected=restoreWindow.select(state.snapshot,capacity,retainedIds)
-            .filter {it.path.id !in removedSaved && owner.ivy.allowsBinding(it.path.id)}
+            .filter {it.path.id !in removedSaved && owner.strokes().allowsBinding(it.path.id)}
         // A late-resolving restore candidate can fall out of the capacity window while a new
         // drawing is being prepared. Cancel only that unadmitted candidate, never a native owner.
         val owned=renderer?.retainedIds().orEmpty()+renderer?.retractingIds().orEmpty()
@@ -150,8 +154,8 @@ internal class RoomIvySession(private val planes:RoomPlaneSession, private val c
         if(key!=bindingKey) {
             val bindingBegin=System.nanoTime()
             bindingKey=key
-            val scene=if(emulatorFallback) IvySpatialBinding.scene(walls.values) else null
-            bindings=selected.mapNotNull {IvySpatialBinding.bind(it,walls,stageSession,scene,anchors.pose(it.anchorId))}
+            val scene=if(emulatorFallback && !virtual) IvySpatialBinding.scene(walls.values) else null
+            bindings=selected.mapNotNull {if(virtual) ImmersiveGardenLayout.bind(it,walls) else IvySpatialBinding.bind(it,walls,stageSession,scene,anchors.pose(it.anchorId))}
             val retiring=renderer?.retractingIds().orEmpty().toSet()
             val frames=renderer?.wallIds().orEmpty() // MVP B5: a stroke of this session may be on a frozen frame too.
             val reverseFrames=renderer?.stemSources().orEmpty().filter {it.path.id in retiring}.mapNotNull {source ->
@@ -172,7 +176,7 @@ internal class RoomIvySession(private val planes:RoomPlaneSession, private val c
             IvyRestoreTrace.mark("BINDING","resolved=${bindings.size} selected=${selected.size} walls=${walls.size} durationMs=${(System.nanoTime()-bindingBegin)/1e6}")
             Log.i(TAG,"IVY_RESTORE_STATUS profile=${owner.id} saved=${state.snapshot.strokes.size} savedIds=${state.snapshot.strokes.map {it.path.id}} selected=${selected.map {it.path.id}} bound=${bindings.map {it.path.id}} unresolved=$unresolved unresolvedIds=$unresolvedIds parked=$parked capacity=$capacity fifo=${renderer?.retainedIds()} emulatorFallback=$emulatorFallback references=${bindings.groupingBy {it.reference}.eachCount()} error=${state.error}")
             selected.filter {it.path.id in unresolvedIds}.forEach {saved ->
-                Log.i(TAG,"IVY_RESTORE_UNRESOLVED id=${saved.path.id} order=${saved.order} anchor=${saved.anchorId} anchorLoaded=${anchors.pose(saved.anchorId)!=null} sceneMatch=${scene!=null && scene==saved.emulatorScene} reason=localization_or_unique_finite_support_unavailable sourcePreserved=true")
+                Log.i(TAG,"IVY_RESTORE_UNRESOLVED id=${saved.path.id} order=${saved.order} anchor=${saved.anchorId} anchorLoaded=${anchors.pose(saved.anchorId)!=null} sceneMatch=${scene!=null && scene==saved.emulatorScene} reason=localization_or_unique_finite_support_unavailable sourcePreserved=true fits=${if(virtual) "" else IvySpatialBinding.explain(saved,walls,anchors.pose(saved.anchorId)).take(2).joinToString(";") {f ->"${f.wall.take(8)}:tilt=${"%.1f".format(f.tiltDeg)},off=${"%.3f".format(f.offPlaneM)},over=${f.pointsOver}/${f.points},covered=${f.covered}"}}")
             }
         }
         // MVP B5: once its source is saved and strictly bound, a stroke drawn in this session is shown on the
@@ -185,7 +189,7 @@ internal class RoomIvySession(private val planes:RoomPlaneSession, private val c
         // Performance B2: tracking now starts with the Full session; restored strokes are still admitted
         // only after Full plant loading has settled, preserving the previous plants-first order.
         if(state.error==null && admitRestore()) bindings.forEach {bound ->
-            if(owner.ivy.allowsRestoration(bound.path.id) && bound.path.id !in removedSaved && renderer?.retractingIds()?.contains(bound.path.id)!=true) drawing.restoreCompleted(bound.path)
+            if(owner.strokes().allowsRestoration(bound.path.id) && bound.path.id !in removedSaved && renderer?.retractingIds()?.contains(bound.path.id)!=true) drawing.restoreCompleted(bound.path)
         }
     }
     /** Performance B2: Full sets this; restore admission waits for plant loading. Binding is unaffected. */
@@ -201,15 +205,15 @@ internal class RoomIvySession(private val planes:RoomPlaneSession, private val c
      */
     internal fun restorePending():Boolean {
         val owner=persistenceOwner ?: return true
-        val state=owner.ivy.state.value
+        val state=owner.strokes().state.value
         if(state.error!=null) return false
         if(!state.ready) return true
         if(state.snapshot.strokes.isEmpty()) return false
         if(!persistenceStarted || anchors.loading || !admitRestore()) return true
         val r=renderer ?: return false
-        return bindings.any {it.path.id !in removedSaved && owner.ivy.allowsRestoration(it.path.id) && !r.restoreSettled(it.path.id)}
+        return bindings.any {it.path.id !in removedSaved && owner.strokes().allowsRestoration(it.path.id) && !r.restoreSettled(it.path.id)}
     }
-    internal fun savedStatus()=persistenceOwner?.ivy?.state?.value
+    internal fun savedStatus()=persistenceOwner?.strokes()?.state?.value
     /** Called on Main after durable clear/profile publication, before developer success is reported. */
     internal fun developerDataChanged() {
         syncSaved(planes.wallGeometry())
@@ -279,7 +283,7 @@ internal class RoomIvySession(private val planes:RoomPlaneSession, private val c
         if(!eraseOnly && !IvyCapacityPolicy.canPlant(progression.state.value)) {
             publish("Ivy locked: claim its seed before planting");return
         }
-        val storage=persistenceOwner?.ivy?.state?.value
+        val storage=persistenceOwner?.strokes()?.state?.value
         if(storage?.ready!=true || storage.error!=null) {publish(storage?.error ?: "Loading saved Ivy");return}
         effectiveCapacity()
         if(resetRetention.retainingExcess) {publish("Existing Ivy preserved after reset: erase excess strokes before planting at the new capacity.");return}
@@ -364,7 +368,7 @@ internal class RoomIvySession(private val planes:RoomPlaneSession, private val c
         pose.rotation.rotateVector(Vector3.BACK).let { SurfacePoint(it.x,it.y,it.z) })
     fun enterErase() {
         if(application.developerProfiles.busy || application.developerPanel.state.value.busy) return
-        if(persistenceOwner?.ivy?.state?.value?.let {it.ready && it.error==null}!=true) {publish("Saved Ivy requires recovery");return}
+        if(persistenceOwner?.strokes()?.state?.value?.let {it.ready && it.error==null}!=true) {publish("Saved Ivy requires recovery");return}
         if(erasing) return
         // Reuse the same scoped pose observers/wall hit targets, then disarm the drawing writer.
         if(drawing.planting) exit()
@@ -524,7 +528,7 @@ internal class RoomIvySession(private val planes:RoomPlaneSession, private val c
         holdStrokeWall(SystemClock.uptimeMillis())
         val walls=planes.wallGeometry()
         syncSaved(walls)
-        if(persistenceOwner?.ivy?.state?.value?.error!=null && editing) exit()
+        if(persistenceOwner?.strokes()?.state?.value?.error!=null && editing) exit()
         if(exitShortcut) {
             exitShortcut=false
             if(editing) { Log.i(TAG,"IVY_EXIT_SHORTCUT button=A_or_X planting=${drawing.planting} erasing=$erasing");exit() }
@@ -578,7 +582,7 @@ internal class RoomIvySession(private val planes:RoomPlaneSession, private val c
     private var lastHint:com.ivory.magicgardenspatial.domain.ivy.IvyPlayerHint?=null
     private fun publish(status:String) {
         // A pending validation/drawing preview is not an accepted gameplay object.
-        val storage=persistenceOwner?.ivy?.state?.value
+        val storage=persistenceOwner?.strokes()?.state?.value
         val message=storage?.error ?: if(unresolved>0 || parked>0) "$unresolved unresolved, $parked parked; $status" else status
         val hint=hintPreview ?: if(storage?.error!=null) null else com.ivory.magicgardenspatial.domain.ivy.IvyPlayerHint.resolve(
             com.ivory.magicgardenspatial.domain.ivy.IvyPlayerHint.Input(drawing.planting,erasing,planes.trackingRunning(),planes.trackingStatus(),
@@ -593,7 +597,7 @@ internal class RoomIvySession(private val planes:RoomPlaneSession, private val c
         commitHold=Triple(end.id,end.planeId,SystemClock.uptimeMillis()+COMMIT_HOLD_MS)
         renderer?.strokeEnded(end) // Completion policy only; native sampling and termination remain unchanged.
         if(end.category in setOf(IvyEndCategory.InputError,IvyEndCategory.ModeExit,IvyEndCategory.InputLifecycle,IvyEndCategory.GeometryInvalid))
-            persistenceOwner?.takeIf {application.developerProfiles.services.value===it}?.ivy?.remove(end.id)
+            persistenceOwner?.takeIf {application.developerProfiles.services.value===it}?.strokes()?.remove(end.id)
         drainActionEdges()
         val now=SystemClock.uptimeMillis()
         val action=actionFrame?.takeIf { it.generation==token && now-it.time<IvyStabilization.HOVER_FRESH_MS }
@@ -632,6 +636,13 @@ internal class RoomIvySession(private val planes:RoomPlaneSession, private val c
         val nearest=r.scene?.rayCast(origin,end-origin,8f,CollisionCastHitMode.NEAREST,CollisionGroup(),r)?.results?.firstOrNull()
         return planes.wallId(nearest?.entity)
     }
+    /** Tests only: [nativeWallHit] for a ray given in the garden's own (Stage) coordinates, as the planes are. */
+    internal fun stageWallHit(ray:SurfaceRay):String? {
+        val r=root ?: return null
+        val o=ray.origin; val d=ray.direction
+        val nearest=r.scene?.rayCast(Vector3(o.x,o.y,o.z),Vector3(d.x,d.y,d.z),8f,CollisionCastHitMode.NEAREST,CollisionGroup(),r)?.results?.firstOrNull()
+        return planes.wallId(nearest?.entity)
+    }
     internal fun renderedLines()=renderer?.lineCount() ?: 0
     internal fun leafStats()=renderer?.leafStats() ?: Triple(false,0,0)
     internal fun completeStems()=renderer?.stemCompleteCount() ?: 0
@@ -640,7 +651,8 @@ internal class RoomIvySession(private val planes:RoomPlaneSession, private val c
     fun setGuideOverlay(enabled:Boolean) { guideOverlay=enabled; renderer?.debugGuides=enabled }
     internal fun trackedWalls()=planes.wallGeometry()
     /** Test/diagnostic only. */
-    internal fun planeSession()=planes
+    /** Tests only: the real-room plane session (the Immersive Garden has none). */
+    internal fun planeSession()=planes as RoomPlaneSession
     internal fun wallInventory()=planes.drawingInventory()
     internal fun nativeWallHits(ray:SurfaceRay,distance:Float=0.08f):List<String> {
         val r=root ?: return emptyList()

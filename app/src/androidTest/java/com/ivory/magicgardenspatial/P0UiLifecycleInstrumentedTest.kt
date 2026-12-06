@@ -19,7 +19,6 @@ import com.ivory.magicgardenspatial.domain.timer.*
 import com.ivory.magicgardenspatial.platform.SpatialApplication
 import com.ivory.magicgardenspatial.ui.magictree.NourishmentBinding
 import com.ivory.magicgardenspatial.ui.designsystem.*
-import com.ivory.magicgardenspatial.ui.hud.MainHudDiagnostics
 import com.ivory.magicgardenspatial.content.TreePanelDiagnostics
 import com.ivory.magicgardenspatial.ui.hud.MainHudPlacementStore
 import com.pico.spatial.ui.geometry.Offset3D
@@ -67,7 +66,7 @@ class P0UiLifecycleInstrumentedTest {
     }
     private fun launch() {
         context.startActivity(context.packageManager.getLaunchIntentForPackage(context.packageName)!!)
-        await("Shared HUD not ready") {nodes().any {matches(it,"Enter Garden")} && MainHudDiagnostics.native.enabled}
+        await("Shared HUD not ready") {nodes().any {matches(it,"Enter Garden")} && MenuProbe.enabled}
     }
 
     private fun isolated():SpatialApplication {
@@ -83,30 +82,31 @@ class P0UiLifecycleInstrumentedTest {
     }
     @Test fun coldLaunchRestoredPlacementAndOrphanStageRecovery() {
         val app=isolated()
-        val roots=MainHudDiagnostics.scene?.get() to TreePanelDiagnostics.scene?.get()
+        val roots=MenuProbe.entry to TreePanelDiagnostics.scene?.get()
         assertNotNull(roots.first);assertNotNull(roots.second)
         SystemClock.sleep(2500)
-        assertTrue(MainHudDiagnostics.native.enabled);assertTrue(TreePanelDiagnostics.sharedVisible)
+        assertTrue(MenuProbe.enabled);assertTrue(TreePanelDiagnostics.sharedVisible)
         inst.runOnMainSync {app.roomGarden.sceneAttached()}
         await("An orphan Stage token must not hide the actual Shared workspace") {
             app.roomGarden.state.value.phase==com.ivory.magicgardenspatial.ui.roomgarden.RoomGardenPhase.Workspace &&
-                MainHudDiagnostics.native.enabled && TreePanelDiagnostics.sharedVisible
+                MenuProbe.enabled && TreePanelDiagnostics.sharedVisible
         }
-        assertSame(roots.first,MainHudDiagnostics.scene?.get())
+        assertSame(roots.first,MenuProbe.entry)
         assertSame(roots.second,TreePanelDiagnostics.scene?.get())
         await("Exactly one usable Shared menu") {nodes().count {matches(it,"Enter Garden") && it.config.contains(SemanticsActions.OnClick)}==1}
-        android.util.Log.i("MagicGardenQa","P0_COLD_PASS menu=${MainHudDiagnostics.native} tree=${TreePanelDiagnostics.sharedPosition}")
+        android.util.Log.i("MagicGardenQa","P0_COLD_PASS menu=${MenuProbe.position} tree=${TreePanelDiagnostics.sharedPosition}")
     }
     @Test fun titleTargetsMoveOnlyTheirPanelAndPersistRelease()=runBlocking {
-        val app=isolated();val menu=checkNotNull(MainHudDiagnostics.scene?.get());val tree=checkNotNull(TreePanelDiagnostics.scene?.get())
-        val beforeMenu=MainHudDiagnostics.native.position;val beforeTree=TreePanelDiagnostics.sharedPosition
+        val app=isolated();val menu=checkNotNull(MenuProbe.entry);val tree=checkNotNull(TreePanelDiagnostics.scene?.get())
+        val beforeMenu=MenuProbe.position;val beforeTree=TreePanelDiagnostics.sharedPosition
         inst.runOnMainSync {
-            menu.start(menu.grabTarget());menu.drag(Offset3D(24f,0f,0f));menu.release()
+            // v1.1: the menu panel is the system button; it is moved by its own press-and-move.
+            menu.dragBy(com.ivory.magicgardenspatial.domain.model.PotVector(0.02f,0f,0f))
         }
-        app.mainHud.flush()
-        assertNotEquals(beforeMenu,MainHudDiagnostics.native.position)
+        app.systemButtonShared.flush()
+        assertNotEquals(beforeMenu,MenuProbe.position)
         assertEquals(beforeTree,TreePanelDiagnostics.sharedPosition)
-        val afterMenu=MainHudDiagnostics.native.position
+        val afterMenu=MenuProbe.position
         val scene=checkNotNull(com.ivory.magicgardenspatial.content.GardenInputDiagnostics.scene?.get())
         inst.runOnMainSync {
             val root=checkNotNull(scene.plantRoot(com.ivory.magicgardenspatial.domain.model.SpatialObjectType.MAGIC_TREE))
@@ -114,9 +114,9 @@ class P0UiLifecycleInstrumentedTest {
             handler.start(root);handler.drag(Offset3D(24f,0f,0f),root);handler.release("MAGIC_TREE_RELEASE")
         }
         app.magicTreeShared.flush()
-        assertEquals(afterMenu,MainHudDiagnostics.native.position)
-        val menuRestore=MainHudPlacementStore(FileLayoutRepository(File(app.filesDir,"main-hud-layout-v1.properties")))
-        menuRestore.initialize();assertEquals(afterMenu,menuRestore.state.value.transform!!.position)
+        assertEquals(afterMenu,MenuProbe.position)
+        val menuRestore=MainHudPlacementStore(FileLayoutRepository(File(app.filesDir,"system-button-shared-v1.properties")))
+        menuRestore.initialize();assertTrue(MenuProbe.at(menuRestore.state.value.transform!!.position));assertNotNull(afterMenu)
         val treeRestore=MainHudPlacementStore(FileLayoutRepository(File(app.filesDir,"magic-tree-shared-v1.properties")),recordId=com.ivory.magicgardenspatial.domain.model.MagicTreeModel.SharedId)
         treeRestore.initialize();assertEquals(app.magicTreeShared.state.value.transform,treeRestore.state.value.transform)
         android.util.Log.i("MagicGardenQa","P0_DIRECT_TRANSFORM_PASS controllerGestureNotSimulated=true")
@@ -143,7 +143,7 @@ class P0UiLifecycleInstrumentedTest {
         click("Enter Garden")
         await("Full Space") {context.getSelfSpaceState()==SpaceState.FULL_SPACE}
         click("Back to Workspace")
-        await("Shared restore") {context.getSelfSpaceState()==SpaceState.SHARED_SPACE && MainHudDiagnostics.native.enabled}
+        await("Shared restore") {context.getSelfSpaceState()==SpaceState.SHARED_SPACE && MenuProbe.enabled}
         // Each plant now retains its own compact/expanded state across a mode round trip.
         // Validate the model-tap route without assuming the other editor was collapsed.
         if(nodes().any {matches(it,"Collapse To-Do Tree")}) click("Collapse To-Do Tree")
@@ -160,17 +160,20 @@ class P0UiLifecycleInstrumentedTest {
             check(activities.isNotEmpty())
             activities.first().recreate()
         }
-        await("Recreated UI not natively ready") {MainHudDiagnostics.native.enabled && TreePanelDiagnostics.sharedVisible}
+        await("Recreated UI not natively ready") {MenuProbe.enabled && TreePanelDiagnostics.sharedVisible}
         SystemClock.sleep(3000)
         await("Exactly one usable Shared menu") {nodes().count {matches(it,"Enter Garden") && it.config.contains(SemanticsActions.OnClick)}==1}
-        assertTrue(MainHudDiagnostics.native.inScene)
+        assertTrue(MenuProbe.enabled)
     }
     @Test fun persistedPanelPositionsRestoreInSeparateProcess() {
         val app=isolated()
-        val expectedMenu=checkNotNull(app.mainHud.state.value.transform).position
-        val expectedTree=checkNotNull(app.treePanelPlacement.state.value.transform).position
+        // v1.1: the system button's place is saved only after the player moved it; a default place has no record.
+        val expectedMenu=app.systemButtonShared.state.value.transform?.position
+        // The Magic Tree panel has been part of the 3D Magic Tree since V3: its reported place is the tree root, saved in the
+        // Magic Tree pose record, not in the old temporary panel's layout file.
+        val expectedTree=checkNotNull(app.magicTreeShared.state.value.transform).position
         await("Both persisted poses must reach native roots") {
-            MainHudDiagnostics.native.position==expectedMenu && TreePanelDiagnostics.sharedPosition==expectedTree
+            (expectedMenu==null || MenuProbe.at(expectedMenu)) && MenuProbe.enabled && TreePanelDiagnostics.sharedPosition==expectedTree
         }
         android.util.Log.i("MagicGardenQa","P0_RESTART_POSES_PASS menu=$expectedMenu tree=$expectedTree")
     }

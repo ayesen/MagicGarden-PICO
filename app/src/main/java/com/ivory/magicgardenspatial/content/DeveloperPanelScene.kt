@@ -14,6 +14,8 @@ internal class DeveloperPanelScene(private val full:Boolean,private val modeOwne
     private var panel:Entity?=null
     private var content:SpatialViewContent?=null
     private var reported:Pair<Boolean,Boolean>?=null
+    /** v1.1: the DEV entry is a button in the system menu; the separate DEV button canvas stays hidden. */
+    var accessShown=false
     fun create(content:SpatialViewContent,access:Entity?,panel:Entity?) {
         check(frame==null)
         this.content=content;this.access=access;this.panel=panel
@@ -37,7 +39,7 @@ internal class DeveloperPanelScene(private val full:Boolean,private val modeOwne
         val allowed=visible && modeLease?.visible!=false
         owner.enabled=allowed
         // Entry availability is independent of whether the larger tools panel fits yet.
-        this.access?.enabled=allowed
+        this.access?.enabled=allowed && accessShown
         this.panel?.enabled=allowed && open
         var width=if(full) .60f else .52f
         var accessPosition=Vector3(.55f,1.95f,-1.15f)
@@ -49,7 +51,7 @@ internal class DeveloperPanelScene(private val full:Boolean,private val modeOwne
             accessPosition=Vector3(0f,y-.026f,z*.88f)
             panelPosition=Vector3(0f,-.025f,z*.86f)
         }
-        this.access?.apply {transform().setPosition(accessPosition).setScaleVector(Vector3(accessScale,accessScale,accessScale));enabled=allowed}
+        this.access?.apply {transform().setPosition(accessPosition).setScaleVector(Vector3(accessScale,accessScale,accessScale));enabled=allowed && accessShown}
         if(width<=0 || !width.isFinite()) {this.panel?.enabled=false;return}
         val fitted=panelScale*width/(if(full) .60f else .52f)
         this.panel?.apply {transform().setPosition(panelPosition).setScaleVector(Vector3(fitted,fitted,fitted));enabled=allowed && open}

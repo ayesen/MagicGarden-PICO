@@ -60,14 +60,14 @@ class IvyPlantingInstrumentedTest {
                 inst.runOnMainSync { ready=RoomGardenScene.livePlants.get()>=2 && RoomIvySession.current?.trackedWalls()?.values?.any { it.valid }==true }
                 ready
             }
-            click("Erase Ivy")
+            InventoryRoute.via("Erase Ivy").forEach { click(it) }
             inst.runOnMainSync { assertTrue(RoomIvySession.current!!.erasing);assertFalse(RoomIvySession.current!!.drawing.planting) }
             click("Exit Erasing")
             inst.runOnMainSync {
                 assertFalse(RoomIvySession.current!!.drawing.planting)
                 assertFalse(RoomIvySession.current!!.nativeEvent(1L,null,null,true,true,0L))
             }
-            click("Plant Ivy")
+            InventoryRoute.via("Plant Ivy").forEach { click(it) }
             SystemClock.sleep(1800) // Allow real pose/action callbacks and lazy wall collider registration.
             val session=RoomIvySession.current!!
             inst.runOnMainSync {
@@ -171,8 +171,8 @@ class IvyPlantingInstrumentedTest {
                 assertFalse(session.drawing.planting); assertNull(session.drawing.cursor); assertEquals(3,session.drawing.paths.size)
                 assertFalse(session.nativeEvent(1L,null,null,true,true,0L))
             }
-            click("Plant Ivy"); click("Exit Planting")
-            click("Erase Ivy")
+            InventoryRoute.via("Plant Ivy").forEach { click(it) }; click("Exit Planting")
+            InventoryRoute.via("Erase Ivy").forEach { click(it) }
             inst.runOnMainSync {
                 assertTrue(session.erasing);assertFalse(session.drawing.planting)
                 val source=session.stemSources().last()
@@ -187,9 +187,9 @@ class IvyPlantingInstrumentedTest {
             await("Whole stroke reverse growth removes exactly one path and its stem") {
                 var done=false;inst.runOnMainSync { done=session.drawing.paths.size==2 && session.renderedLines()==2 };done
             }
-            click("Plant Ivy")
+            InventoryRoute.via("Plant Ivy").forEach { click(it) }
             inst.runOnMainSync { assertFalse(session.erasing);assertTrue(session.drawing.planting);assertNull(session.drawing.active) }
-            click("Erase Ivy")
+            InventoryRoute.via("Erase Ivy").forEach { click(it) }
             inst.runOnMainSync { assertTrue(session.erasing);assertFalse(session.drawing.planting);assertNull(session.drawing.active) }
             click("Exit Erasing")
         } finally { if(app.getSelfSpaceState()==SpaceState.FULL_SPACE) click("Back to Workspace") }
@@ -240,7 +240,7 @@ class IvyPlantingInstrumentedTest {
                 main { ready=RoomGardenScene.livePlants.get()>=2 && RoomIvySession.current?.trackedWalls()?.values?.any { it.valid }==true }
                 ready
             }
-            click("Plant Ivy")
+            InventoryRoute.via("Plant Ivy").forEach { click(it) }
             SystemClock.sleep(1800) // Real pose/action callbacks and lazy wall collider registration.
             return RoomIvySession.current!!
         }
@@ -284,10 +284,10 @@ class IvyPlantingInstrumentedTest {
             var session=enterFull()
             settled(session,tickedStroke(session,0,"entry1-first"))
             settled(session,tickedStroke(session,1,"entry1-second"))
-            click("Erase Ivy"); click("Exit Erasing"); click("Plant Ivy"); SystemClock.sleep(500)
+            InventoryRoute.via("Erase Ivy").forEach { click(it) }; click("Exit Erasing"); InventoryRoute.via("Plant Ivy").forEach { click(it) }; SystemClock.sleep(500)
             settled(session,tickedStroke(session,2,"entry1-afterModeSwitch"))
             // Erase every native stem (one reverse growth at a time) so no stem/guide Entity remains, then draw.
-            click("Erase Ivy")
+            InventoryRoute.via("Erase Ivy").forEach { click(it) }
             var erasePointer=8100L
             while(true) {
                 var target:Long?=null
@@ -313,7 +313,7 @@ class IvyPlantingInstrumentedTest {
                 await("Reverse growth removes $id") { var gone=false; main { gone=id !in session.retainedStrokeIds() && session.strokePhases().values.none { it.name=="RETRACTING" } && session.stemSources().none { it.path.id==id } }; gone }
             }
             main { assertEquals(0,session.renderedLines());assertTrue(session.retainedStrokeIds().isEmpty()) }
-            click("Exit Erasing"); click("Plant Ivy"); SystemClock.sleep(500)
+            click("Exit Erasing"); InventoryRoute.via("Plant Ivy").forEach { click(it) }; SystemClock.sleep(500)
             settled(session,tickedStroke(session,3,"entry1-afterEraseToZero"))
             main { assertEquals(1,session.renderedLines()) }
             settled(session,tickedStroke(session,4,"entry1-afterEraseToZero-second"))

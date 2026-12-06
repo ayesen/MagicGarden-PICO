@@ -58,12 +58,12 @@ class IvyLockedObservationInstrumentedTest {
                 inst.runOnMainSync { ready=RoomGardenScene.livePlants.get()>=2 && RoomIvySession.current?.trackedWalls()?.values?.any { it.valid }==true }
                 ready
             }
-            await("Erase Ivy must be disabled") { action("Erase Ivy",click=false) }
+            click("Inventory") // v1.1: Draw and Erase are on the Inventory's Magic Ivy card.
             inst.runOnMainSync {
                 assertFalse(RoomIvySession.current!!.drawing.planting)
                 assertFalse(RoomIvySession.current!!.nativeEvent(1L,null,null,true,true,0L))
             }
-            click("Plant Ivy")
+            click("Draw")
             SystemClock.sleep(1500)
             val session=RoomIvySession.current!!
             session.captureLockedTrace=true

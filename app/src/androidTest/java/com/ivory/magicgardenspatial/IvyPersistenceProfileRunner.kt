@@ -39,3 +39,23 @@ class IvyP0SeedRunner:IsolatedUiProfileRunner() {
         return dir
     }
 }
+
+/**
+ * P0 restart probe seed: like [IvyP0SeedRunner] but without the copied reward ledger. The probe is written for an
+ * Ivy capacity of exactly 2 and used to take it from the live profile, which has since claimed more; the probe
+ * now claims up to capacity 2 in its own isolated clone.
+ */
+class IvyP0CapacityTwoSeedRunner:IsolatedUiProfileRunner() {
+    override fun profile(context:Context):File {
+        val dir=File(context.cacheDir,"ui-qa-ivy-persistence-p0-${UUID.randomUUID()}").apply {check(mkdir())}
+        fun wanted(name:String)=!name.startsWith("developer-") && !name.startsWith("ivy-strokes-") && !name.startsWith("progression-")
+        context.filesDir.listFiles()?.filter {it.isFile && wanted(it.name)}?.forEach {it.copyTo(File(dir,it.name))}
+        val profiles=com.ivory.magicgardenspatial.data.developer.DeveloperProfileFiles(context.filesDir)
+        val active=profiles.directory(profiles.selected())
+        com.ivory.magicgardenspatial.data.developer.DeveloperProfileFiles.names.filter(::wanted).forEach {name ->
+            File(active,name).takeIf {it.isFile}?.copyTo(File(dir,name),overwrite=true)
+        }
+        File(context.cacheDir,"ivy-persistence-probe-profile.txt").writeText(dir.canonicalPath)
+        return dir
+    }
+}

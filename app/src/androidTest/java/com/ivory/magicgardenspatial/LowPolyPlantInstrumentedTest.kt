@@ -135,6 +135,10 @@ class LowPolyPlantInstrumentedTest {
         }
         // Native physics registration follows entity insertion by several frames.
         SystemClock.sleep(1000)
+        // v1.1 review round 2: Workspace plants grow in from a small size; measure them at rest.
+        val grown=SystemClock.elapsedRealtime()+30_000
+        while(SystemClock.elapsedRealtime()<grown && com.ivory.magicgardenspatial.content.GardenArrivalDiagnostics.arriving.isNotEmpty()) SystemClock.sleep(50)
+        SystemClock.sleep(300)
         inst.runOnMainSync {
             val scene=checkNotNull(GardenInputDiagnostics.scene?.get())
             val roots=listOf(checkNotNull(scene.plantRoot(SpatialObjectType.TODO_TREE)),checkNotNull(scene.plantRoot(SpatialObjectType.TOMATO_CLOCK)))
@@ -142,7 +146,8 @@ class LowPolyPlantInstrumentedTest {
             for(i in roots.indices) {
                 val root=roots[i];val other=roots[1-i];val pose=root.snapshotObjectForTest();val otherPose=other.snapshotObjectForTest()
                 assertTrue(root.enabled);assertNotNull(root.components[CollisionComponent::class.java]);assertNotNull(root.components[InteractableComponent::class.java])
-                val model=root.getChildren().first();val bounds=model.getVisualBounds(root,true,true)
+                // v1.1 review round 2: after the Workspace grow-in the visual sits under a growth pivot (scale 1 at rest).
+                val model=root.getChildren().firstOrNull {it.getName().startsWith("PlantArrivalPivot_")}?.getChildren()?.first() ?: root.getChildren().first();val bounds=model.getVisualBounds(root,true,true)
                 assertEquals(expected[i].x,bounds.size.x,.001f);assertEquals(expected[i].y,bounds.size.y,.001f);assertEquals(expected[i].z,bounds.size.z,.001f)
                 assertEquals(0f,bounds.center.x,.001f);assertEquals(0f,bounds.center.y,.001f);assertEquals(0f,bounds.center.z,.001f)
                 var slots=0

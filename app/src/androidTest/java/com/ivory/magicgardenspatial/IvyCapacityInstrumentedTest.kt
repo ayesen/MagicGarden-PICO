@@ -201,7 +201,17 @@ class IvyCapacityInstrumentedTest {
             rewards.accept(ProductivityRewardEvent.SessionEnded("focus-json",com.ivory.magicgardenspatial.domain.timer.SessionType.Focus,EndReason.Stopped))
             rewards.accept(ProductivityRewardEvent.SessionEnded("rest-json",com.ivory.magicgardenspatial.domain.timer.SessionType.ShortBreak,EndReason.Completed))
             f.tick();inst.runOnMainSync {assertEquals(2,f.renderer.activeCapacity())}
-            val stage=rewards.state.value.currentStage!!.id
+            // v1.1 review round 2: the Mushroom Cluster gift now sits between Magic Ivy and capacity +1; it leaves capacity at 2.
+            val gift=rewards.state.value.currentStage!!
+            assertEquals("gift_mushroom_cluster",gift.id)
+            // 2026-12-05 curve: the gift needs 3; the two sessions above may not fill it.
+            var extra=0
+            while(rewards.state.value.bottle!!.energy<gift.requiredEnergy) rewards.accept(ProductivityRewardEvent.TaskCompleted("gift-json-${extra++}"))
+            assertTrue(rewards.claimReward(gift.id) is PlantRewardClaimResult.Granted)
+            f.tick();inst.runOnMainSync {assertEquals(2,f.renderer.activeCapacity())}
+            val plus=rewards.state.value.currentStage!!
+            repeat(plus.requiredEnergy) {rewards.accept(ProductivityRewardEvent.TaskCompleted("${plus.id}-json-$it"))}
+            val stage=plus.id
             assertTrue(rewards.claimReward(stage) is PlantRewardClaimResult.Granted)
             f.tick() // Existing render tick reads the same authoritative state; no scene reconstruction.
             inst.runOnMainSync {assertEquals(3,f.renderer.activeCapacity());assertEquals(listOf(1L,2L),f.renderer.retainedIds())}

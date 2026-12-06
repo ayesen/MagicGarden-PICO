@@ -1,0 +1,235 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Simplified Chinese. Same keys and placeholders as values/strings.xml (checked by StrResourcesTest). -->
+<resources>
+    <!-- App and system menu -->
+    <string name="app_name">魔法花园</string>
+    <string name="enter_garden">进入花园</string>
+    <string name="back_to_workspace">返回工作区</string>
+    <string name="sound_on">音效：开</string>
+    <string name="sound_off">音效：关</string>
+    <string name="music_on">音乐：开</string>
+    <string name="music_off">音乐：关</string>
+    <string name="room_meadow_on">草地：开</string>
+    <string name="room_meadow_off">草地：关</string>
+    <string name="reset_layout">重置布局</string>
+    <string name="language_system">语言：跟随系统</string>
+    <string name="language_english">语言：English</string>
+    <string name="language_chinese">语言：中文</string>
+    <string name="immersive_garden">沉浸花园</string>
+    <string name="room_garden">房间花园</string>
+    <string name="settings">设置</string>
+    <string name="magic_door">魔法门</string>
+    <string name="meadow">大草坪</string>
+    <string name="door_enter">进入</string>
+    <string name="door_back">回到房间</string>
+    <string name="door_line">通往沉浸花园的门，可以摆放在地上</string>
+    <string name="meadow_line">完成任务和番茄钟，草地就会长大。</string>
+    <string name="items_left">可放 %1$d 个</string>
+    <string name="opening_garden">正在打开花园…</string>
+    <string name="growing_garden">花园正在生长…</string>
+    <string name="loading_garden">正在加载花园…</string>
+    <string name="garden_not_available">暂时无法进入花园，请再试一次。</string>
+    <string name="garden_open_failed">花园没能打开，请再试一次。</string>
+    <string name="workspace_return_failed">没能返回工作区，请再试一次。</string>
+    <string name="magic_tree_load_failed">魔法树没能加载，保存的位置不会丢。</string>
+    <string name="plants_load_failed">植物没能加载。请返回工作区后再进入试试。</string>
+    <string name="garden_load_failed">花园没能加载，保存的数据不会丢。</string>
+    <string name="room_layout_load_failed">花园布局没能读取，文件已保留。请先返回工作区。</string>
+    <string name="room_position_save_failed">位置没能保存。请再放一次试试。</string>
+    <string name="menu_position_load_failed">菜单位置没能读取，文件已保留。</string>
+    <string name="menu_position_save_failed">菜单位置没能保存。</string>
+    <string name="tree_layout_load_failed">待办树的位置没能读取，保存的数据不会丢。</string>
+    <string name="clock_layout_load_failed">番茄钟植物的位置没能读取。</string>
+    <string name="pomodoro_load_failed">番茄钟植物没能加载。</string>
+    <string name="todo_tree_load_failed">待办树没能加载。</string>
+    <string name="no_room_pomodoro">没有地方放番茄钟植物了。挪开一个花盆后重新打开。</string>
+    <string name="no_room_todo">没有地方放待办树了。挪开一个花盆腾点位置。</string>
+    <string name="loading_pomodoro">正在加载番茄钟植物…</string>
+    <string name="spatial_access_hint">请在设置里允许空间数据访问，才能种藤蔓。</string>
+
+    <!-- Names -->
+    <string name="magic_tree">魔法树</string>
+    <string name="todo_tree">待办树</string>
+    <string name="pomodoro_plant">番茄钟植物</string>
+    <string name="magic_ivy">魔法藤蔓</string>
+    <string name="grass_patch">魔法花丛</string>
+    <string name="mushroom_cluster">蘑菇丛</string>
+    <string name="moonbell_lantern">月铃灯</string>
+    <string name="inventory">背包</string>
+
+    <!-- Common buttons -->
+    <string name="close">关闭</string>
+    <string name="cancel">取消</string>
+    <string name="confirm">确定</string>
+    <string name="done">完成</string>
+    <string name="retry">重试</string>
+    <string name="try_again">再试一次</string>
+    <string name="saving">保存中…</string>
+
+    <!-- Magic Tree panel -->
+    <string name="magic_tree_role">完成任务后，魔法树会长出新的种子。</string>
+    <string name="tree_nourishment">魔法树养分</string>
+    <string name="status_seed_ready">种子成熟了</string>
+    <string name="status_progress_unavailable">进度暂时无法显示</string>
+    <string name="status_unavailable">不可用</string>
+    <string name="status_claiming">领取中…</string>
+    <string name="status_all_claimed">奖励已全部领取</string>
+    <string name="status_nourishing">滋养中</string>
+    <string name="progress_complete">已完成</string>
+    <string name="next_seed">下一颗种子：%1$s</string>
+    <string name="claim_seed">领取种子</string>
+    <string name="guide_caption">向导</string>
+    <string name="more_magic_ivy">更多魔法藤蔓</string>
+    <string name="a_surprise">一个惊喜</string>
+    <string name="gift_save_failed">礼物没能保存，请再试一次。</string>
+
+    <!-- To-Do Tree panel -->
+    <string name="todo_left_short">剩 %1$d 项</string>
+    <string name="todo_task_left_one">还剩 1 项任务</string>
+    <string name="todo_tasks_left_many">还剩 %1$d 项任务</string>
+    <string name="todo_collapse">收起</string>
+    <string name="todo_loading">正在加载任务…</string>
+    <string name="todo_load_failed">任务没能加载，保存的文件不会丢。</string>
+    <string name="todo_needs_recovery">任务清单需要恢复。备份可能稍旧一点，损坏的文件会保留。</string>
+    <string name="todo_confirm_restore">确认恢复</string>
+    <string name="todo_restore_backup">恢复备份</string>
+    <string name="todo_add_placeholder">添加一个任务</string>
+    <string name="todo_edit_placeholder">修改任务名称</string>
+    <string name="todo_add">添加任务</string>
+    <string name="todo_save_title">保存名称</string>
+    <string name="todo_empty_prompt">给重要的事留点空间，试试这个：</string>
+    <string name="todo_edit">编辑</string>
+    <string name="todo_delete">删除</string>
+    <string name="todo_role">完成的任务会滋养魔法树。</string>
+    <string name="todo_error_missing">这个任务已经不在了。请取消编辑或刷新。</string>
+    <string name="todo_error_not_ready">任务还没准备好。请重试或恢复备份。</string>
+    <string name="todo_error_save">任务没能保存，草稿还在。请重试。</string>
+    <string name="todo_error_title">任务名称需要 1–200 个字。</string>
+    <string name="todo_error_too_many">任务太多了。先完成或删除一些吧。</string>
+    <string name="suggest_water">喝一杯水</string>
+    <string name="suggest_stretch">伸展一分钟</string>
+    <string name="suggest_tidy">整理桌上的一样东西</string>
+
+    <!-- Pomodoro Plant panel -->
+    <string name="pomodoro_relax_title">设置休息时间</string>
+    <string name="pomodoro_5_min">5 分钟</string>
+    <string name="pomodoro_15_min">15 分钟</string>
+    <string name="pomodoro_focus">专注</string>
+    <string name="pomodoro_rest">休息</string>
+    <string name="timer_loading">正在加载计时器</string>
+    <string name="pomodoro_role">完成的计时会滋养魔法树。</string>
+    <string name="start">开始</string>
+    <string name="stop">停止</string>
+    <string name="timer_complete">完成</string>
+    <string name="ready_to_rest">准备休息</string>
+    <string name="ready_to_focus">准备专注</string>
+    <string name="resting">休息中</string>
+    <string name="focusing">专注中</string>
+    <string name="rest_interrupted">休息已暂停，可以继续</string>
+    <string name="focus_interrupted">专注已暂停，可以继续</string>
+    <string name="interrupted_rest">休息已暂停</string>
+    <string name="interrupted_focus">专注已暂停</string>
+    <string name="rest_complete">休息完成</string>
+    <string name="focus_complete">专注完成</string>
+    <string name="timer_action_failed">操作没成功。请重新打开再试。</string>
+
+    <!-- Inventory -->
+    <string name="draw">绘制</string>
+    <string name="erase">擦除</string>
+    <string name="place">放置</string>
+    <string name="take_back">收回</string>
+    <string name="place_here">放在这里</string>
+    <string name="ivy_line">在墙上画出会生长的藤蔓。</string>
+    <string name="locked_name">沉睡的种子</string>
+    <string name="empty_name">这里还是空的</string>
+    <string name="locked_line">继续滋养魔法树吧。</string>
+    <string name="inventory_blocked">装饰没能读取，什么都没有改动。</string>
+    <string name="idle_hint">你的种子和花园工具。</string>
+    <string name="busy_hint">稍等一下。</string>
+    <string name="item_hint">点击背包格子将放置物品。点已布置的物品可以移动、旋转或者收回。</string>
+    <string name="item_none_left">所有物品已放置完成。点击已布置的物品可以移动、旋转或者收回。</string>
+    <string name="full_badge">已满</string>
+    <string name="item_full">花园里放满了。收回一个才能再放。</string>
+    <string name="save_failed">没能保存，请再试一次。</string>
+    <string name="no_wall">面向一面墙再挂上去。</string>
+    <string name="no_wall_access">允许访问房间信息后才能挂到墙上。</string>
+    <string name="mushroom_line">一小圈童话里的蘑菇。</string>
+    <string name="grass_line">一小丛魔法花，可以放在地上或桌上。</string>
+    <string name="lantern_line">一朵会发光的铃花，可以挂在墙上。</string>
+    <string name="ivy_locked">未解锁</string>
+    <string name="ivy_placed_count">已画 %1$d / %2$d</string>
+    <string name="seed_one">1 颗种子</string>
+    <string name="seeds_many">%1$d 颗种子</string>
+    <string name="patch_one">1 丛</string>
+    <string name="patches_many">%1$d 丛</string>
+    <string name="no_patches">没有魔法花丛了</string>
+    <string name="no_seeds">没有种子</string>
+    <string name="placed_one">已放置</string>
+    <string name="placed_all">%1$d 个都放好了</string>
+    <string name="count_with_placed">%1$s，已放 %2$d</string>
+
+    <!-- Magic Ivy tools and hints -->
+    <string name="plant_ivy">种植藤蔓</string>
+    <string name="exit_erasing">结束擦除</string>
+    <string name="exit_planting">结束绘制</string>
+    <string name="erase_ivy">擦除藤蔓</string>
+    <string name="ivy_hint_locked">藤蔓还没解锁。先滋养魔法树来领取它的种子。</string>
+    <string name="ivy_hint_denied">没有房间扫描权限。请在设置里允许后重新进入。</string>
+    <string name="ivy_hint_unavailable">暂时识别不到墙面。请完成房间设置后重新进入。</string>
+    <string name="ivy_hint_starting">还在寻找你的房间。如果持续此状态，请先完成房间设置。</string>
+    <string name="ivy_hint_no_wall">没有找到墙面。请完成房间设置后再试。</string>
+    <string name="ivy_hint_no_controller">没有找到手柄。请用手柄来画藤蔓。</string>
+
+    <!-- Reward popup -->
+    <string name="reward_title">你获得了</string>
+    <string name="ivy_capacity_plus">藤蔓容量 +%1$d</string>
+    <string name="more_ivy_capacity">更多藤蔓容量</string>
+    <string name="name_times">%1$s ×%2$d</string>
+    <string name="reward_line_todo">完成的任务会化作魔法树的养料。</string>
+    <string name="reward_line_pomodoro">为专注工作和休息计时。</string>
+    <string name="reward_line_capacity">花园里可以长更多藤蔓了。</string>
+    <string name="reward_line_mushroom">童话里的蘑菇，已放进背包。</string>
+    <string name="reward_line_lantern">挂在墙上的发光铃花，已放进背包。</string>
+    <string name="grass_bonus_one">+1 丛魔法花丛</string>
+    <string name="grass_bonus_many">+%1$d 丛魔法花丛</string>
+
+    <!-- Guide -->
+    <string name="guide_welcome_title">欢迎来到魔法花园！</string>
+    <string name="guide_welcome_1">一股神秘的魔法找到了你。</string>
+    <string name="guide_welcome_2">这棵魔法树，能把你每天完成的事变成奇妙的新生命。</string>
+    <string name="guide_welcome_3">用你的成果滋养它，看属于你的魔法花园慢慢长大。</string>
+    <string name="guide_skip_title">确认跳过引导吗？</string>
+    <string name="guide_skip_body">跳过后，所有种子仍然可以获得。</string>
+    <string name="guide_begin">开始</string>
+    <string name="guide_next">下一步</string>
+    <string name="guide_got_it">知道了</string>
+    <string name="guide_skip">跳过</string>
+    <string name="guide_keep_going">继续</string>
+    <string name="guide_skip_tour">跳过引导</string>
+    <string name="guide_gift_title">一份见面礼</string>
+    <string name="guide_gift_body">魔法树为你长出了一颗种子。按“领取种子”收下它。</string>
+    <string name="guide_meet_todo_title">你种出了待办树</string>
+    <string name="guide_meet_todo_body">它会帮你记住任务。点一下这棵树打开它。</string>
+    <string name="guide_add_task_title">添加一个小任务</string>
+    <string name="guide_add_task_body">选一件现在就能完成的事。</string>
+    <string name="guide_complete_title">现在去完成它</string>
+    <string name="guide_complete_body">做完后勾选它。完成的任务会滋养魔法树。</string>
+    <string name="guide_one_more_task">再添加一个小任务并完成它。</string>
+    <string name="guide_claim_title">种子成熟了！</string>
+    <string name="guide_claim_body">光环已经集满。按“领取种子”收下它。</string>
+    <string name="guide_meet_pomodoro_title">你种出了番茄钟植物</string>
+    <string name="guide_meet_pomodoro_body">点一下它，为专注和休息计时。完成的计时同样会滋养魔法树。</string>
+    <string name="guide_next_title">继续成长</string>
+    <string name="guide_next_body">再完成两项任务或计时，就能长出下一颗种子：魔法藤蔓。</string>
+    <string name="guide_next_body_room">再完成两项任务或计时，就能长出下一颗种子：魔法藤蔓。你的植物也会陪在你的房间里。</string>
+    <string name="guide_next_body_workspace">再完成两项任务或计时，就能长出下一颗种子：魔法藤蔓。你的植物也会陪在工作区里。</string>
+    <string name="guide_ivy_title">你获得了魔法藤蔓</string>
+    <string name="guide_inventory_title">你的背包</string>
+    <string name="guide_inventory_body_1">点击星星按钮打开背包，布置你的植物。</string>
+    <string name="guide_inventory_body_2">背包里还有一扇魔法门，把它放进你的房间，就可以从这里走进沉浸花园了。</string>
+    <string name="guide_ivy_body_workspace">在墙上画出魔法藤蔓。点星星按钮，选择“进入花园”，并在询问时允许空间访问。</string>
+    <string name="guide_ivy_body_garden">在花园里画出魔法藤蔓。点星星按钮，打开背包，选择“绘制”。</string>
+    <string name="guide_todo_hint_add">点一条建议，再按“添加任务”。</string>
+    <string name="guide_todo_hint_tick">做完后给任务打勾。</string>
+    <string name="guide_todo_charm">点我</string>
+</resources>

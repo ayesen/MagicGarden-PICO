@@ -72,6 +72,9 @@ internal fun DeveloperPanel(controller:DeveloperPanelController,host:String,conf
                     diagnostics()
                     RunePreviewControls(services.isTest,services.epoch)
                     OnboardingControls(services)
+                    VolumeSpikeControls()
+                    AudioControls()
+                    RoomDimControls()
                     Text("Ivy Diagnostics",style=PicoTheme.typography.titleMedium,color=GardenPalette.MagicGold)
                     Text("Saved Ivy: ${ivy.snapshot.strokes.size} (includes unresolved records)",color=GardenPalette.Parchment)
                     Button(onClick={controller.request(DeveloperAction.RemoveIvy)},
@@ -176,6 +179,52 @@ private fun RunePreviewControls(isTest:Boolean,epoch:String) {
  * 5B: DEV-only onboarding tools. The preview is display only; "Restart" rewrites only the guide flags of
  * the CURRENT isolated test profile. Neither touches tasks, rewards or the protected player profile.
  */
+/** v1.1 audio layer: the global setting (in memory until a player setting exists) and how often each event fired. */
+/** v1.1 DEV spike: dim the real room behind the garden. In memory only; applies to the next Enter Garden. */
+@Composable
+private fun RoomDimControls() {
+    val spike=com.ivory.magicgardenspatial.ui.developer.RoomDimSpike
+    val context=androidx.compose.ui.platform.LocalContext.current
+    var chosen by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(spike.read(context)) }
+    Text("Room dim spike (garden)",style=PicoTheme.typography.titleMedium,color=GardenPalette.MagicGold)
+    Text("Garden brightness in this run: ${spike.applied.label}. After the app is closed and opened again: ${chosen.label}. "+
+        "What it does to the real room is not documented; look on the headset.",color=GardenPalette.Parchment)
+    Button(onClick={chosen=spike.next(context)}) {Text("Room dim: next (needs app restart)")}
+}
+
+@Composable
+private fun AudioControls() {
+    val player=com.ivory.magicgardenspatial.domain.audio.GardenAudio.player
+    val settings by player.settings.collectAsState()
+    var counts by remember {mutableStateOf("")}
+    Text("Audio",style=PicoTheme.typography.titleMedium,color=GardenPalette.MagicGold)
+    Text("Sound: ${if(settings.muted) "muted" else "on"}, volume ${(settings.volume*100).toInt()}%. "+
+        "Engine: ${if(player.engine===com.ivory.magicgardenspatial.domain.audio.SilentAudioEngine) "silent (no files in assets/audio)" else "sound files"}. "+
+        "Music: ${if(settings.music) "on" else "off"} (plays in the garden only).",color=GardenPalette.Parchment)
+    Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+        Button(onClick={player.setMuted(!settings.muted)}) {Text(if(settings.muted) "Unmute sound" else "Mute sound")}
+        Button(onClick={player.stepVolume(-1)}) {Text("Volume -")}
+        Button(onClick={player.stepVolume(1)}) {Text("Volume +")}
+        Button(onClick={counts=com.ivory.magicgardenspatial.domain.audio.GardenSound.entries.joinToString {"${it.name} ${player.firedCount(it)}"}}) {Text("Show sound events")}
+    }
+    if(counts.isNotEmpty()) Text(counts,color=GardenText.Supporting)
+}
+/** v1.1 feasibility spike: display only, in memory only; resets to off when the app restarts. */
+@Composable
+private fun VolumeSpikeControls() {
+    val spike=com.ivory.magicgardenspatial.ui.developer.VolumeSizeSpike
+    val preset=spike.selected.value
+    val context=androidx.compose.ui.platform.LocalContext.current
+    var report by androidx.compose.runtime.remember {androidx.compose.runtime.mutableStateOf("")}
+    Text("Volume size spike (Workspace)",style=PicoTheme.typography.titleMedium,color=GardenPalette.MagicGold)
+    Text("Size: ${preset?.let {"${it.name} ${it.widthDp} x ${it.heightDp} x ${it.depthDp} dp"} ?: "off (shipped)"}. Plants and saves are not moved.",color=GardenPalette.Parchment)
+    Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+        Button(onClick={spike.next()}) {Text("Volume spike: next size")}
+        Button(onClick={report=spike.report("dev")}) {Text("Volume spike: measure")}
+    }
+    if(preset!=null) Button(onClick={spike.forceResize(context,preset)}) {Text("Volume spike: force resize")}
+    if(report.isNotEmpty()) Text(report,color=GardenText.Supporting)
+}
 @Composable
 private fun OnboardingControls(services:com.ivory.magicgardenspatial.platform.GardenDataServices) {
     Text("Onboarding guide",style=PicoTheme.typography.titleMedium,color=GardenPalette.MagicGold)
@@ -189,4 +238,12 @@ private fun OnboardingControls(services:com.ivory.magicgardenspatial.platform.Ga
         Button(onClick={com.ivory.magicgardenspatial.ui.onboarding.OnboardingPreview.next()}) {Text("Guide preview: next step")}
         Button(onClick={com.ivory.magicgardenspatial.ui.onboarding.OnboardingPreview.reset();scope.launch {services.onboarding.restart()}}) {Text("Restart onboarding guide")}
     }
+    // v1.1 attention cues (display only). Each preview step pulses the Magic Tree panel and highlights that
+    // step's target: a gold border on the control, or stars around the plant to open. Values: GuideAttentionTuning.
+    val tuning=com.ivory.magicgardenspatial.ui.onboarding.GuideAttentionTuning
+    Text("Attention cues: panel pulse ${tuning.PULSE_COUNT} x ${tuning.PULSE_PERIOD_MS} ms, strength ${tuning.PULSE_BORDER_ALPHA}; "+
+        "button glow strength ${tuning.TARGET_GLOW_ALPHA}; ${tuning.SPARKLE_COUNT} stars of ${(tuning.SPARKLE_SIZE_M*1000).toInt()} mm "+
+        "(Full x${tuning.SPARKLE_FULL_SCALE}). Each 'Guide preview: next step' shows that step's cues.",
+        color=GardenPalette.Parchment)
+    Button(onClick={com.ivory.magicgardenspatial.ui.onboarding.GuideAttentionPreview.replayPulse()}) {Text("Replay guide pulse")}
 }

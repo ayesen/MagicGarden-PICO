@@ -12,6 +12,18 @@ object PlantTypes {
     val ToDoTree = PlantTypeId("todo_tree")
     val PomodoroPlant = PlantTypeId("pomodoro_plant")
     val MagicIvy = PlantTypeId("magic_ivy")
+    /** v1.1 decorative item (Full Space, placed from the Inventory). Its seeds are counted in the ledger. */
+    val MushroomCluster = PlantTypeId("mushroom_cluster")
+    /** v1.1 wall item (Full Space, hung from the Inventory). Its count is the ledger's seed count. */
+    val MoonbellLantern = PlantTypeId("moonbell_lantern")
+    /**
+     * v1.1 decorative item. Only an identity for the Inventory and the decorations file: it is not in the
+     * reward registry, no table stage may name it, and its count is never in the ledger (see `GrassPatches`).
+     */
+    val GrassPatch = PlantTypeId("grass_patch")
+    /** v1.1: like [GrassPatch], identities only; their counts are worked out (see `DerivedItems`), never in the ledger. */
+    val Meadow = PlantTypeId("meadow")
+    val MagicDoor = PlantTypeId("magic_door")
 }
 object ProgressionFeatures {
     val Inventory = FeatureId("inventory")

@@ -26,7 +26,8 @@ class DeveloperResetTest {
         fun complete(id:String) {assertTrue(rewards.accept(ProductivityRewardEvent.TaskCompleted(id)))}
         complete("tutorial");rewards.claimReward(FixedTutorial.Pomodoro.id)
         complete("ivy-one");complete("ivy-two");rewards.claimReward("unlock_magic_ivy")
-        complete("upgrade-one");complete("upgrade-two");rewards.claimReward("ivy_capacity_plus_one")
+        complete("mushroom-one");complete("mushroom-two");complete("mushroom-three");rewards.claimReward("gift_mushroom_cluster")
+        complete("upgrade-one");complete("upgrade-two");complete("upgrade-three");rewards.claimReward("ivy_capacity_plus_one")
         FileTodoTaskRepository(File(dir,"todo-tasks-v1.txt")).save(listOf(TodoTask("00000000-0000-0000-0000-000000000001","Completed task",true,1),TodoTask("00000000-0000-0000-0000-000000000002","Unfinished task",false,2)))
         PomodoroSession(FileTimerRepository(File(dir,"pomodoro-timer-v1.txt")),MonotonicClock {0})
     }

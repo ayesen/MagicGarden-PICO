@@ -1,5 +1,6 @@
 package com.ivory.magicgardenspatial.ui.magictree.components
 
+import com.ivory.magicgardenspatial.domain.text.Str
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -14,8 +15,8 @@ import com.pico.spatial.ui.design.Text
 
 /** Permanent Magic Tree labels (5B): the plant's name and its role in one line. */
 internal object MagicTreeCopy {
-    const val TITLE="Magic Tree"
-    const val ROLE="Your finished work grows seeds."
+    val TITLE:String get()=Str.MAGIC_TREE.text()
+    val ROLE:String get()=Str.MAGIC_TREE_ROLE.text()
 }
 
 /** Stateless progression-only content. Host supplies the botanical surface; navigation has a separate root. */
@@ -27,12 +28,12 @@ internal fun NourishmentProgress(state: NourishmentUiState,onClaim:(String)->Uni
         if(compact && !state.exhausted) {
             Row(Modifier.fillMaxWidth().height(32.dp),verticalAlignment=Alignment.CenterVertically,
                 horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                Text("Tree Nourishment",modifier=Modifier.weight(1f),color=GardenPalette.MagicGold,
+                Text(Str.TREE_NOURISHMENT.text(),modifier=Modifier.weight(1f),color=GardenPalette.MagicGold,
                     fontSize=GardenType.Caption,maxLines=1)
-                val caption=when(state.status) {
-                    "Seed Ready" -> "${state.progress} · Seed Ready"
-                    "Progress unavailable" -> "Unavailable"
-                    "Claiming…" -> "Claiming…"
+                val caption=when(state.kind) {
+                    com.ivory.magicgardenspatial.ui.magictree.NourishmentStatus.SeedReady -> "${state.progress} · ${Str.STATUS_SEED_READY.text()}"
+                    com.ivory.magicgardenspatial.ui.magictree.NourishmentStatus.Unavailable -> Str.STATUS_UNAVAILABLE.text()
+                    com.ivory.magicgardenspatial.ui.magictree.NourishmentStatus.Claiming -> Str.STATUS_CLAIMING.text()
                     else -> state.progress
                 }
                 Text(caption,
@@ -42,7 +43,7 @@ internal fun NourishmentProgress(state: NourishmentUiState,onClaim:(String)->Uni
             if(onCollapse==null) Text(MagicTreeCopy.TITLE,color=GardenText.Title,fontSize=GardenType.Title,maxLines=1)
             else Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
                 Text(MagicTreeCopy.TITLE,modifier=Modifier.weight(1f),color=GardenText.Title,fontSize=GardenType.Title,maxLines=1)
-                MagicButton("Close",onCollapse,compact=true,accessibilityLabel="Collapse Magic Tree")
+                MagicButton(Str.CLOSE.text(),onCollapse,compact=true,accessibilityLabel="Collapse Magic Tree")
             }
             // Role line: what this plant is for, shown to every player.
             Text(MagicTreeCopy.ROLE,color=GardenText.Supporting,fontSize=GardenType.Minimum,maxLines=1)
@@ -50,13 +51,13 @@ internal fun NourishmentProgress(state: NourishmentUiState,onClaim:(String)->Uni
                 Text(state.progress,color=GardenPalette.Parchment,fontSize=GardenType.CharmTime,maxLines=1)
                 Column {
                     Text(state.status,color=GardenPalette.SageGreen,fontSize=GardenType.Body,maxLines=1)
-                    state.nextSeed?.let {Text("Next seed: $it",color=GardenText.Primary,fontSize=GardenType.Minimum,maxLines=1)}
+                    state.nextSeed?.let {Text(Str.NEXT_SEED.text(it),color=GardenText.Primary,fontSize=GardenType.Minimum,maxLines=1)}
                 }
             } else Text(state.status,color=GardenPalette.SageGreen,fontSize=GardenType.Body,maxLines=1)
         }
         if(claimsEnabled && !state.exhausted) Row(Modifier.height(72.dp),horizontalArrangement=Arrangement.spacedBy(12.dp),
             verticalAlignment=Alignment.CenterVertically) {
-            MagicButton("Claim Seed",{
+            MagicButton(Str.CLAIM_SEED.text(),{
                 state.claimStageId?.let(onClaim)
             },enabled=state.canClaim,compact=compact,accessibilityLabel="Claim Seed")
         }

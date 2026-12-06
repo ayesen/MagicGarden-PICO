@@ -87,7 +87,7 @@ class ExpandedTimerPanelInstrumentedTest {
                 for(i in 0 until node.childCount) node.getChild(i)?.let { findLabel(it,text)?.let { result -> return result } }
                 return null
             }
-            val labels=listOf("Pomodoro Potato Plant","Back","Collapse","25:00","Ready to Focus","Start")
+            val labels=listOf("Pomodoro Plant","Back","Collapse","25:00","Ready to Focus","Start")
             val bounds=linkedMapOf<String,Rect>()
             labels.forEach { label ->
                 val node=findLabel(fixture!!,label)

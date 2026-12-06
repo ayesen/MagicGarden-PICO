@@ -29,13 +29,39 @@ class GardenDataServices(val id:String,val directory:File,val rewards:Productivi
         File(directory,"progression-v1.bin").exists() ||
             FileTodoTaskRepository(File(directory,"todo-tasks-v1.txt")).load().tasks.isNotEmpty()
     }
+    /** v1.1: the room garden's Inventory card and star-button cue. Presentation only; its own new file. Never part of a DEV copy or reset. */
+    val inventoryGuide=com.ivory.magicgardenspatial.domain.onboarding.InventoryGuideStore(
+        File(directory,com.ivory.magicgardenspatial.domain.onboarding.InventoryGuideStore.NAME),readOnly=blocked!=null)
     /** 5B revision: stage-0 gift and reveal-after-Confirm. Presentation only; in memory except the gift receipt. */
     val delivery=com.ivory.magicgardenspatial.domain.onboarding.RewardDelivery(rewards,onboarding,tasks).also {
         com.ivory.magicgardenspatial.domain.onboarding.RewardDelivery.bind(rewards,it)}
+    /** v1.1 decorative items placed in the Full Space garden. Positions only; the ledger counts the seeds. */
+    val decor=com.ivory.magicgardenspatial.domain.decor.DecorStore(FileDecorRepository(File(directory,FileDecorRepository.NAME)),blocked!=null)
+    /** v1.1 wall items: world anchor references, a new separate file. Never part of a DEV copy or reset. */
+    val wallAnchors=com.ivory.magicgardenspatial.domain.decor.WallAnchorStore(com.ivory.magicgardenspatial.data.repository.FileWallAnchorRepository(
+        File(directory,com.ivory.magicgardenspatial.data.repository.FileWallAnchorRepository.NAME)),blocked!=null)
+    /** Round 7: the real-room garden's reference anchor, a new separate file. Never part of a DEV copy or reset. */
+    val roomFrame=com.ivory.magicgardenspatial.data.repository.RoomFrameStore(File(directory,com.ivory.magicgardenspatial.data.repository.RoomFrameStore.NAME),blocked!=null)
+    // v1.1 Immersive Garden: its own files, created on first use only. The real-room files above are not touched in that mode.
+    private val immersiveIvyLazy=lazy {com.ivory.magicgardenspatial.domain.ivy.IvyStrokeStore(FileIvyRepository(File(directory,IMMERSIVE_IVY)),blocked!=null)}
+    val immersiveIvy by immersiveIvyLazy
+    private val immersiveDecorLazy=lazy {com.ivory.magicgardenspatial.domain.decor.DecorStore(FileDecorRepository(File(directory,IMMERSIVE_DECOR)),blocked!=null)}
+    val immersiveDecor by immersiveDecorLazy
+    val immersiveSurface by lazy {com.ivory.magicgardenspatial.ui.roomgarden.FullSurfaceMarker(File(directory,IMMERSIVE_SURFACE))}
+    /** The strokes, decorations and placement receipt of the garden that is open. */
+    fun strokes(immersive:Boolean)=if(immersive) immersiveIvy else ivy
+    fun decor(immersive:Boolean)=if(immersive) immersiveDecor else decor
+    fun surface(immersive:Boolean)=if(immersive) immersiveSurface else fullSurface
     val isTest get()=id!="player"
-    fun retire() {tasks.retireForDeveloperProfile();rewards.retireForDeveloperProfile();timer.retireForDeveloperProfile();ivy.retire();onboarding.retire()
+    fun retire() {tasks.retireForDeveloperProfile();rewards.retireForDeveloperProfile();timer.retireForDeveloperProfile();ivy.retire();onboarding.retire();decor.retire()
+        if(immersiveIvyLazy.isInitialized()) immersiveIvy.retire();if(immersiveDecorLazy.isInitialized()) immersiveDecor.retire()
         com.ivory.magicgardenspatial.domain.onboarding.RewardDelivery.unbind(rewards)}
 }
+
+/** v1.1 Immersive Garden save files (per profile directory). Never part of a DEV copy or reset. */
+const val IMMERSIVE_IVY="ivy-immersive-strokes-v1.bin"
+const val IMMERSIVE_DECOR="garden-decorations-immersive-v1.properties"
+const val IMMERSIVE_SURFACE="immersive-surface-placement-v1.properties"
 
 /** Process-owned profile boundary. Scenes and spatial-layout owners are deliberately not replaced. */
 class DeveloperProfiles(val player:File,val debugBuild:Boolean,private val config:PlantRewardConfiguration,

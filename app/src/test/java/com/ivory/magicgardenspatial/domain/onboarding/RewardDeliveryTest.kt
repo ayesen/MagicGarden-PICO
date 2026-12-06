@@ -209,4 +209,60 @@ class RewardDeliveryTest {
         assertEquals(RewardItem.IvyCapacity to 1, RewardNotice.item(listOf(PlantReward.AddMagicIvyCapacity(1))))
         assertNull(RewardNotice.item(listOf(PlantReward.UnlockFeature(FeatureId("inventory")))))
     }
+    @Test fun claimsThatAddGrassPatchesSayItAndMarkTheSlotOnceTheInventoryExists() = temp { root ->
+        val grass = com.ivory.magicgardenspatial.domain.decor.DecorType.GrassPatch
+        val patches = com.ivory.magicgardenspatial.domain.decor.GrassPatches
+        val p = Profile(root)
+        try {
+            // The first gift is a meadow stage: its popup says so. The Inventory is there from the start, so its slot gets its dot.
+            runBlocking { p.controller.claim(TodoTreeGift.stageId) }
+            val gift = p.delivery.state.value.notices.single()
+            assertEquals(RewardItem.TodoTree, gift.item); assertEquals(patches.PER_STAGE, gift.grass)
+            assertEquals("+2 Flower Patches", RewardCopy.bonus(gift)); assertEquals(setOf(grass), gift.decor)
+            assertEquals("+1 Flower Patch", RewardCopy.bonus(gift.copy(grass = 1))); assertNull(RewardCopy.bonus(gift.copy(grass = 0)))
+            assertTrue(RewardCopy.bonus(gift.copy(grass = 99))!!.length <= RewardCopy.MAX_NAME); assertTrue(RewardCopy.BONUS_ICON != 0)
+            p.delivery.confirm(gift.id)
+            assertTrue(p.delivery.state.value.dot); assertEquals(setOf(grass), p.delivery.state.value.newDecor)
+            p.delivery.slotOpened(grass); assertFalse(p.delivery.state.value.dot)
+            var events = 0; var stages = 1; var dotted = 0; var silent = 0
+            while (true) {
+                val stage = p.rewards.state.value.currentStage ?: break
+                val ledgerBefore = p.rewards.state.value.seedQuantities
+                var result: PlantRewardClaimResult? = null
+                repeat(40) { if (result !is PlantRewardClaimResult.Granted) {
+                    p.rewards.accept(ProductivityRewardEvent.TaskCompleted("grass-${events++}")); result = runBlocking { p.controller.claim(stage.id) } } }
+                assertTrue("Stage ${stage.id} was not granted", result is PlantRewardClaimResult.Granted)
+                stages++
+                val notice = p.delivery.state.value.notices.single()
+                val expected = if (stages <= patches.STAGES) patches.PER_STAGE else 0
+                assertEquals("Stage ${stage.id}", expected, notice.grass)
+                // The count is worked out: the ledger holds no Flower Patch seeds.
+                assertNull(p.rewards.state.value.seedQuantities[PlantTypes.GrassPatch]); assertNull(ledgerBefore[PlantTypes.GrassPatch])
+                val inventory = true // from the start (2026-12-05); the ledger's feature is no longer read for this
+                assertFalse("No dot before Confirm", grass in p.delivery.state.value.newDecor)
+                p.delivery.confirm(notice.id)
+                if (expected > 0 && inventory) {
+                    dotted++
+                    assertTrue(grass in p.delivery.state.value.newDecor); assertTrue(p.delivery.state.value.dot)
+                    // Opening and closing the Inventory is not opening the slot.
+                    p.delivery.inventoryOpened(); assertTrue(p.delivery.state.value.dot)
+                    p.delivery.inventoryClosed(); assertTrue(grass in p.delivery.state.value.newDecor)
+                    p.delivery.slotOpened(grass)
+                    assertFalse(grass in p.delivery.state.value.newDecor)
+                } else { assertFalse(grass in p.delivery.state.value.newDecor); silent++ }
+                // Any other decoration of which the profile owns more follows the same rule.
+                if (notice.item == RewardItem.MushroomCluster) {
+                    assertTrue(com.ivory.magicgardenspatial.domain.decor.DecorType.MushroomCluster in p.delivery.state.value.newDecor)
+                    p.delivery.inventoryOpened(); p.delivery.inventoryClosed(); assertTrue(p.delivery.state.value.dot)
+                    p.delivery.slotOpened(com.ivory.magicgardenspatial.domain.decor.DecorType.MushroomCluster)
+                }
+                p.delivery.inventoryOpened(); p.delivery.inventoryClosed()
+                assertFalse(p.delivery.state.value.dot)
+            }
+            assertTrue("The table has a stage that brings patches into an unlocked Inventory", dotted > 0)
+            // A claim that is not granted adds nothing and shows nothing.
+            p.delivery.begin(null); p.delivery.finish(PlantRewardClaimResult.NotFull, 0)
+            assertTrue(p.delivery.state.value.notices.isEmpty())
+        } finally { p.close() }
+    }
 }

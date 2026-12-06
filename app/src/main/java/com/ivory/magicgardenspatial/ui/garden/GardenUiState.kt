@@ -1,5 +1,6 @@
 package com.ivory.magicgardenspatial.ui.garden
 
+import com.ivory.magicgardenspatial.domain.text.Str
 import com.ivory.magicgardenspatial.domain.model.*
 
 data class GardenUiState(
@@ -13,7 +14,7 @@ data class GardenUiState(
     val loading: Boolean = true,
     val loadFailed: Boolean = false,
     val saving: Boolean = false,
-    val message: String = "Loading garden…",
+    val message: String = Str.LOADING_GARDEN.text(),
 )
 
 sealed interface GardenEvent {

@@ -1,5 +1,6 @@
 package com.ivory.magicgardenspatial.ui.roomgarden
 
+import com.ivory.magicgardenspatial.domain.text.Str
 import com.ivory.magicgardenspatial.data.repository.RoomGardenLayoutRepository
 import com.ivory.magicgardenspatial.domain.model.*
 import kotlinx.coroutines.*
@@ -25,7 +26,7 @@ class RoomGardenLayoutStore(private val repository:RoomGardenLayoutRepository) {
             }
             mutable.value=RoomGardenLayoutState(layout)
         } catch(e:CancellationException) { throw e }
-        catch(e:Exception) { mutable.value=RoomGardenLayoutState(error="Room layout could not load. Its file was preserved. Return to Workspace and inspect the save.") }
+        catch(e:Exception) { mutable.value=RoomGardenLayoutState(error=Str.ROOM_LAYOUT_LOAD_FAILED.text()) }
         initialized=true
     }
     suspend fun move(value:SpatialObjectSnapshot) = mutex.withLock {
@@ -35,7 +36,7 @@ class RoomGardenLayoutStore(private val repository:RoomGardenLayoutRepository) {
             withContext(Dispatchers.IO) { repository.save(next) }
             mutable.value=RoomGardenLayoutState(next)
         } catch(e:CancellationException) { throw e }
-        catch(e:Exception) { mutable.value=mutable.value.copy(error="Room position could not save. Release the plant again to retry.") }
+        catch(e:Exception) { mutable.value=mutable.value.copy(error=Str.ROOM_POSITION_SAVE_FAILED.text()) }
     }
     fun enqueue(value:SpatialObjectSnapshot) {
         // Acquire/queue on the mutex immediately, so a subsequent exit flush observes this write.

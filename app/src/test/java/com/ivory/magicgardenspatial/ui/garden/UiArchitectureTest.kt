@@ -78,7 +78,7 @@ class UiArchitectureTest {
         val next=ProductivityRewards(appended,FileProgressionRepository(file,appended))
         assertFalse(view(next).exhausted);assertEquals("0/2",view(next).progress)
         assertTrue(PlantAccess.pomodoro(next.state.value))
-        assertEquals(3,next.state.value.ivyCapacity)
+        assertEquals(6,next.state.value.ivyCapacity)
         assertEquals(PlantRewardClaimResult.AlreadyClaimed,next.claimReward(FixedTutorial.Pomodoro.id))
         assertArrayEquals(bytes,file.readBytes())
     }

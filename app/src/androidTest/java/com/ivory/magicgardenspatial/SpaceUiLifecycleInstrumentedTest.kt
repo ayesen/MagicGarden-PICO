@@ -55,7 +55,9 @@ class SpaceUiLifecycleInstrumentedTest {
         await("One native DEV entry and navigation in $space") {main {
             val root=dev(space)
             val children=root?.getChildren().orEmpty()
-            effective(root) && children.count {effective(it)}==if(app.developerPanel.state.value.open) 2 else 1
+            // v1.1 review round 2: DEV is an entry of the system menu, so the DEV owner shows no separate entry button;
+            // its only shown child is the panel, while open.
+            effective(root) && children.count {effective(it)}==if(app.developerPanel.state.value.open) 1 else 0
         } && main {actions(if(full) "Back to Workspace" else "Enter Garden").size==1 &&
             actions(if(app.developerPanel.state.value.open) "DEV - close" else "DEV").size==1}}
         inst.runOnMainSync {
@@ -68,7 +70,7 @@ class SpaceUiLifecycleInstrumentedTest {
     private fun launch() {
         check(app.filesDir.name.startsWith("ui-qa-"))
         ctx.startActivity(ctx.packageManager.getLaunchIntentForPackage(ctx.packageName)!!)
-        await("Shared native menu") {com.ivory.magicgardenspatial.ui.hud.MainHudDiagnostics.native.enabled}
+        await("Shared native menu") {MenuProbe.enabled}
         assertUi(VisualSpace.Shared)
         if(InstrumentationRegistry.getArguments().getString("v4SharedCapture")=="true") {
             android.util.Log.i("MagicGardenQa","V4_SHARED_CAPTURE_READY")
@@ -139,8 +141,8 @@ class SpaceUiLifecycleInstrumentedTest {
             }
             SpaceVisualDiagnostics.roots.values.filter {it.space==VisualSpace.Shared && it.lease.registered}
                 .forEach {hiddenTree(checkNotNull(it.entity.get()))}
-            val hud=checkNotNull(com.ivory.magicgardenspatial.ui.hud.MainHudDiagnostics.scene?.get())
-            assertFalse(hud.isHit(hud.grabTarget()))
+            // v1.1: the Workspace system button (the old menu) is not shown, so it is no target, in the garden.
+            assertFalse(checkNotNull(MenuProbe.entry).shown())
         }
         android.util.Log.i("MagicGardenQa","V4_FULL_CHROME_CAPTURE_READY")
         if(InstrumentationRegistry.getArguments().getString("v4Capture")=="true") kotlinx.coroutines.delay(15_000)

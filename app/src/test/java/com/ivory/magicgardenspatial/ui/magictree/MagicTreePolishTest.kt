@@ -30,10 +30,10 @@ class MagicTreePolishTest {
         }
     }
     @Test fun redDotRequiresAReadyRewardAndACollapsedPresentation() {
-        val ready=NourishmentUiState("2/2","Seed Ready","reward",true)
+        val ready=NourishmentUiState("2/2","Seed Ready","reward",true,kind=NourishmentStatus.SeedReady)
         assertTrue(ready.showReadyDot(false));assertFalse(ready.showReadyDot(true))
-        assertFalse(ready.copy(status="Nourishing",claimStageId=null).showReadyDot(false))
-        assertFalse(ready.copy(status="Progress unavailable").showReadyDot(false))
+        assertFalse(ready.copy(status="Nourishing",kind=NourishmentStatus.Nourishing,claimStageId=null).showReadyDot(false))
+        assertFalse(ready.copy(status="Progress unavailable",kind=NourishmentStatus.Unavailable).showReadyDot(false))
         assertFalse(ready.copy(exhausted=true).showReadyDot(false))
         assertFalse(ready.copy(claimStageId=null).showReadyDot(false))
     }

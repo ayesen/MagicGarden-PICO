@@ -22,7 +22,6 @@ import com.ivory.magicgardenspatial.content.roomgarden.RoomGardenScene
 import com.ivory.magicgardenspatial.content.roomgarden.RoomIvySession
 import com.ivory.magicgardenspatial.domain.model.SpatialObjectType
 import com.ivory.magicgardenspatial.platform.SpatialApplication
-import com.ivory.magicgardenspatial.ui.hud.MainHudDiagnostics
 import com.ivory.magicgardenspatial.ui.roomgarden.RoomGardenPhase
 import com.pico.spatial.core.container.SpaceState
 import com.pico.spatial.core.container.getSelfSpaceState
@@ -59,6 +58,7 @@ open class PerfBaselineColdCacheRunner:AndroidJUnitRunner() {
             override fun getCacheDir():File=models
         }
         android.util.Log.i("MagicGardenBenchmark","PERF_A_PROFILE runner=${javaClass.simpleName} files=$directory modelCache=$models liveFilesReadOnly=true")
+        com.ivory.magicgardenspatial.ui.hud.SystemMenuDiagnostics.pinOpen=true // v1.1: tests written for the always-open menu.
         return super.newApplication(cl,className,isolated)
     }
 }
@@ -115,8 +115,8 @@ class PerformanceBaselineInstrumentedTest {
         await("Shared Menu and all expected plants ready") {
             main {
                 val scene=GardenInputDiagnostics.scene?.get()?.takeIf {it!==previous}
-                if(MainHudDiagnostics.native.created) put("menuCreatedMs")
-                if(MainHudDiagnostics.native.enabled && enabledAction("Enter Garden")!=null) put("menuEnabledMs")
+                if(MenuProbe.created) put("menuCreatedMs")
+                if(MenuProbe.enabled && enabledAction("Enter Garden")!=null) put("menuEnabledMs")
                 if(scene!=null) {
                     put("sceneMs")
                     if(scene.plantRoot(SpatialObjectType.TODO_TREE)!=null) put("todoAttachedMs")
@@ -235,7 +235,7 @@ class PerformanceBaselineInstrumentedTest {
                     if(context.getSelfSpaceState()==SpaceState.SHARED_SPACE) putExit("sdkSharedMs")
                     if(RoomGardenScene.liveRoots.get()==0) putExit("fullDisposedMs")
                     if(app.roomGarden.state.value.phase==RoomGardenPhase.Workspace) putExit("phaseWorkspaceMs")
-                    if(MainHudDiagnostics.native.enabled && enabledAction("Enter Garden")!=null) putExit("menuEnabledMs")
+                    if(MenuProbe.enabled && enabledAction("Enter Garden")!=null) putExit("menuEnabledMs")
                     val scene=GardenInputDiagnostics.scene?.get()
                     val all=scene!=null && scene.plantPress!=null && sharedTypes().all {ready(scene,it)}
                     if(all) putExit("sharedPlantsReadyMs")

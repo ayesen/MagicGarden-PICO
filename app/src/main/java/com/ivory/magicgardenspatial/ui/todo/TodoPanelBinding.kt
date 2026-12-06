@@ -9,7 +9,8 @@ import kotlinx.coroutines.launch
 
 @Composable
 internal fun TodoPanelBinding(controller: TodoPanelController, expanded: Boolean, activeHost: Boolean,
-    onCollapse: ()->Unit, onExpand: ()->Unit, hint: String?=null, charmHint: String?=null) {
+    onCollapse: ()->Unit, onExpand: ()->Unit, hint: String?=null, charmHint: String?=null,
+    guideTarget: com.ivory.magicgardenspatial.ui.onboarding.GuideTarget?=null) {
     val scope=rememberCoroutineScope()
     // No invisible TextFields, pointer nodes or keyboard connection in the inactive canvas.
     if(!activeHost) { Box(Modifier.fillMaxSize()); return }
@@ -23,5 +24,5 @@ internal fun TodoPanelBinding(controller: TodoPanelController, expanded: Boolean
         onDelete={ scope.launch { controller.delete(it) } },
         onReload={ scope.launch { controller.reload() } },
         onRestore={ if(editor.confirmRecovery) scope.launch { controller.restore() } else controller.confirmRecovery() },
-        hint=hint,charmHint=charmHint)
+        hint=hint,charmHint=charmHint,guideTarget=guideTarget)
 }

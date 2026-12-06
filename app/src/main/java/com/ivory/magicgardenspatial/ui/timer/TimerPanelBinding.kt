@@ -1,5 +1,6 @@
 package com.ivory.magicgardenspatial.ui.timer
 
+import com.ivory.magicgardenspatial.domain.text.Str
 import android.util.Log
 import androidx.compose.runtime.*
 import com.ivory.magicgardenspatial.domain.timer.SessionType
@@ -33,7 +34,7 @@ internal fun TimerPanelBinding(runtime: PomodoroRuntime, expanded: Boolean, onCo
                 Log.i("MagicGardenTimer", "TIMER_UI_ACTION action=$action phase=${runtime.state.value?.phase}")
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) {
-                commandError = "Timer action failed. Reopen to retry."
+                commandError = Str.TIMER_ACTION_FAILED.text()
                 Log.e("MagicGardenTimer", "TIMER_UI_ACTION_FAILED action=$action", e)
             }
         }

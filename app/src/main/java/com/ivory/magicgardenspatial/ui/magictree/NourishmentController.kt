@@ -22,6 +22,7 @@ class NourishmentController(val rewards: ProductivityRewards, private val io: Co
         mutableBusy.value=true
         return try {
             // Finish an accepted durable transaction even if navigation disposes this panel.
+            // v1.1 audio: the claim sound follows the answer; it changes nothing.
             withContext(NonCancellable+io) {
                 val delivery=RewardDelivery.of(rewards)
                 val owner=System.identityHashCode(rewards).toString()
@@ -44,7 +45,7 @@ class NourishmentController(val rewards: ProductivityRewards, private val io: Co
                         result
                     } finally { delivery?.finish(result,POPUP_DELAY_MS) }
                 }
-            }
+            }.also {com.ivory.magicgardenspatial.domain.audio.GardenAudio.cues.claimed(it)}
         } finally { mutableBusy.value=false; mutex.unlock() }
     }
     companion object {

@@ -13,7 +13,6 @@ import com.ivory.magicgardenspatial.content.GardenInputDiagnostics
 import com.ivory.magicgardenspatial.content.roomgarden.RoomGardenScene
 import com.ivory.magicgardenspatial.domain.model.SpatialObjectType
 import com.ivory.magicgardenspatial.platform.SpatialApplication
-import com.ivory.magicgardenspatial.ui.hud.MainHudDiagnostics
 import com.ivory.magicgardenspatial.ui.roomgarden.RoomGardenPhase
 import com.pico.spatial.core.container.SpaceState
 import com.pico.spatial.core.container.getSelfSpaceState
@@ -77,9 +76,9 @@ class StartupOverlapInstrumentedTest {
         val result=JSONObject().put("kind","visibility").put("pid",Process.myPid()).put("processStartMonoMs",origin)
         await("Menu and both Shared handlers ready") {
             inst.runOnMainSync {
-                if(!result.has("menuCreatedMs") && MainHudDiagnostics.native.created) result.put("menuCreatedMs",now())
-                if(!result.has("menuPresenceMs") && MainHudDiagnostics.native.enabled && nodes().any {label(it,"Enter Garden")}) result.put("menuPresenceMs",now())
-                if(!result.has("menuEnabledMs") && MainHudDiagnostics.native.enabled && enabledAction("Enter Garden")!=null) result.put("menuEnabledMs",now())
+                if(!result.has("menuCreatedMs") && MenuProbe.created) result.put("menuCreatedMs",now())
+                if(!result.has("menuPresenceMs") && MenuProbe.enabled && nodes().any {label(it,"Enter Garden")}) result.put("menuPresenceMs",now())
+                if(!result.has("menuEnabledMs") && MenuProbe.enabled && enabledAction("Enter Garden")!=null) result.put("menuEnabledMs",now())
                 val scene=GardenInputDiagnostics.scene?.get()
                 if(!result.has("pomodoroAttachedMs") && scene?.plantRoot(SpatialObjectType.TOMATO_CLOCK)!=null) result.put("pomodoroAttachedMs",now())
                 if(!result.has("todoAttachedMs") && scene?.plantRoot(SpatialObjectType.TODO_TREE)!=null) result.put("todoAttachedMs",now())
@@ -98,7 +97,7 @@ class StartupOverlapInstrumentedTest {
         await("First actually enabled menu navigation") {
             var accepted=false
             inst.runOnMainSync {
-                if(MainHudDiagnostics.native.enabled) enabledAction("Enter Garden")?.let {button ->
+                if(MenuProbe.enabled) enabledAction("Enter Garden")?.let {button ->
                     result.put("menuEnabledMs",now())
                     result.put("sharedHandlersReadyAtClick",handlersReady())
                     accepted=button.config[SemanticsActions.OnClick].action?.invoke()==true
@@ -116,7 +115,7 @@ class StartupOverlapInstrumentedTest {
         result.put("fullPlantsReadyMs",now())
         click("Back to Workspace")
         await("Restored Shared Space and released Full ownership") {
-            context.getSelfSpaceState()==SpaceState.SHARED_SPACE && RoomGardenScene.liveRoots.get()==0 && RoomGardenScene.livePlants.get()==0 && MainHudDiagnostics.native.enabled
+            context.getSelfSpaceState()==SpaceState.SHARED_SPACE && RoomGardenScene.liveRoots.get()==0 && RoomGardenScene.livePlants.get()==0 && MenuProbe.enabled
         }
         await("Shared handlers recover after early navigation") {
             var ready=false;inst.runOnMainSync {ready=handlersReady()};ready

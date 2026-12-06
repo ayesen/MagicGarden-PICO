@@ -14,6 +14,14 @@ class SpacePresentation {
     val state=mutable.asStateFlow()
     private val owners=linkedMapOf<Long,Lease>()
     private var serial=0L
+    /**
+     * v1.1 switch between the gardens: while the curtain is down nothing of the Shared Space (the Workspace) is
+     * shown, whatever is requested or observed. Only the switch portal is drawn then. It is lowered before the
+     * Workspace window is restored and raised when the other garden has opened or the switch has failed.
+     */
+    private val mutableCurtain=MutableStateFlow(false)
+    val curtain=mutableCurtain.asStateFlow()
+    fun curtain(down:Boolean) {if(mutableCurtain.value!=down) {mutableCurtain.value=down;refresh()}}
     data class Ticket(val owner:Long,val generation:Long)
     inner class Lease internal constructor(val id:Long,val space:VisualSpace,val role:String,private val apply:(Boolean)->Unit) {
         var visible=false;private set
@@ -42,7 +50,7 @@ class SpacePresentation {
     /** Unknown SDK observations cannot turn on a different mode or undo a transition barrier. */
     fun observe(space:VisualSpace?) {if(space!=null) observed=space;refresh()}
     private fun refresh() {
-        val next=SpaceVisibility(requested==VisualSpace.Shared && observed==VisualSpace.Shared,
+        val next=SpaceVisibility(requested==VisualSpace.Shared && observed==VisualSpace.Shared && !mutableCurtain.value,
             requested==VisualSpace.Full && observed==VisualSpace.Full)
         // Disable old owners before enabling the new mode, even when it registered earlier.
         val snapshot=owners.values.toList()

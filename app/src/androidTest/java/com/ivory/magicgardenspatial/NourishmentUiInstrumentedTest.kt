@@ -19,7 +19,6 @@ import com.ivory.magicgardenspatial.domain.timer.*
 import com.ivory.magicgardenspatial.platform.SpatialApplication
 import com.ivory.magicgardenspatial.ui.magictree.NourishmentBinding
 import com.ivory.magicgardenspatial.ui.designsystem.*
-import com.ivory.magicgardenspatial.ui.hud.MainHudDiagnostics
 import com.pico.spatial.ui.design.PicoTheme
 import com.pico.spatial.core.container.*
 import java.io.File
@@ -64,7 +63,7 @@ class NourishmentUiInstrumentedTest {
     private fun launch() {
         context.startActivity(context.packageManager.getLaunchIntentForPackage(context.packageName)!!)
         await("Shared native roots not ready") {
-            nodes().any {matches(it,"Enter Garden")} && MainHudDiagnostics.native.enabled && MainHudDiagnostics.titleRayHit &&
+            nodes().any {matches(it,"Enter Garden")} && MenuProbe.enabled &&
                 com.ivory.magicgardenspatial.content.GardenInputDiagnostics.scene?.get()?.plantRoot(
                     com.ivory.magicgardenspatial.domain.model.SpatialObjectType.TODO_TREE)!=null
         }
@@ -74,7 +73,8 @@ class NourishmentUiInstrumentedTest {
         launch()
         val app=context.applicationContext as SpatialApplication
         check(app.filesDir.canonicalPath.startsWith(context.cacheDir.canonicalPath+"/ui-qa-"))
-        val pose=app.mainHud.state.value.transform
+        // v1.1: the menu is opened by the system button (kept open for this test by the runner); the button has its own saved place.
+        val pose=app.systemButtonShared.state.value.transform
         await("Shared Tree UI absent") {nodes().any {matches(it,"Shared Space Magic Tree UI")}}
         fun descendants(root:SemanticsNode):List<SemanticsNode> = listOf(root)+root.children.flatMap(::descendants)
         fun menuOnly() {
@@ -85,10 +85,12 @@ class NourishmentUiInstrumentedTest {
         menuOnly()
         assertNotEquals(com.ivory.magicgardenspatial.content.TreePanelDiagnostics.sharedMenuRoot,
             com.ivory.magicgardenspatial.content.TreePanelDiagnostics.sharedRoot)
+        // The Magic Tree panel is placed after the Workspace grow-in.
+        await("Magic Tree panel not placed") {com.ivory.magicgardenspatial.content.TreePanelDiagnostics.sharedPosition!=com.ivory.magicgardenspatial.domain.model.PotVector(0f,0f,0f)}
         val treePosition=com.ivory.magicgardenspatial.content.TreePanelDiagnostics.sharedPosition
-        assertNotEquals(MainHudDiagnostics.native.position,treePosition)
-        await("HUD input diagnostics not ready") {MainHudDiagnostics.titleRayHit}
-        assertFalse(MainHudDiagnostics.buttonRayBlocked)
+        assertNotEquals(MenuProbe.position,treePosition)
+        assertTrue("The system button has its native tap and grab target",
+            com.ivory.magicgardenspatial.ui.hud.SystemMenuDiagnostics.entries["Shared"]?.native()==true)
         val original=app.productivityRewards.state.value
         click("Enter Garden")
         await("Full Space transition") {context.getSelfSpaceState()==SpaceState.FULL_SPACE}
@@ -102,20 +104,22 @@ class NourishmentUiInstrumentedTest {
         assertNotEquals(com.ivory.magicgardenspatial.content.TreePanelDiagnostics.fullMenuRoot,
             com.ivory.magicgardenspatial.content.TreePanelDiagnostics.fullRoot)
         assertFalse(nodes().any {matches(it,"Surface placement")})
-        await("Ivy tools must stay accessible") {nodes().any {matches(it,"Plant Ivy")}}
+        // v1.1: the Inventory is a menu entry, there once the Inventory is unlocked or strokes exist.
+        await("Inventory entry must follow its rule") {
+            com.ivory.magicgardenspatial.ui.inventory.GardenDecorDiagnostics.barShown==nodes().any {matches(it,"Inventory")}}
         assertSame(original,app.productivityRewards.state.value)
         if(InstrumentationRegistry.getArguments().getString("captureFull")=="true") {
             android.util.Log.i("MagicGardenQa","FULL_SPACE_QA_READY")
             SystemClock.sleep(20_000L) // Test-only inspection window; no player-profile mutation.
         }
         click("Back to Workspace")
-        await("Shared return") {context.getSelfSpaceState()==SpaceState.SHARED_SPACE && MainHudDiagnostics.native.enabled}
+        await("Shared return") {context.getSelfSpaceState()==SpaceState.SHARED_SPACE && MenuProbe.enabled}
         await("Shared menu restored") {
             nodes().count {matches(it,"Enter Garden") && it.config.contains(SemanticsActions.OnClick)}==1 &&
                 nodes().none {matches(it,"Back to Workspace") && it.config.contains(SemanticsActions.OnClick)}
         }
         menuOnly()
-        assertEquals(pose,app.mainHud.state.value.transform)
+        assertEquals(pose,app.systemButtonShared.state.value.transform)
         assertEquals(treePosition,com.ivory.magicgardenspatial.content.TreePanelDiagnostics.sharedPosition)
     }
 

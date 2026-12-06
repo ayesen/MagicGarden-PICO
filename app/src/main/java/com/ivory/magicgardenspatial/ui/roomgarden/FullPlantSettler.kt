@@ -31,7 +31,12 @@ internal suspend fun stableSupports(read:()->List<DetectedSurface>):List<Detecte
 }
 
 internal class FullPlantSettler(private val scene:RoomGardenScene,private val layout:RoomGardenLayoutStore,
-    private val magic:MainHudPlacementStore,private val marker:FullSurfaceMarker) {
+    private val magic:MainHudPlacementStore,private val marker:FullSurfaceMarker,
+    /** v1.1 Immersive Garden: the layout is fixed around the Stage origin, and the Magic Tree belongs on its stone patch. */
+    private val immersive:Boolean=false,
+    /** Round 7: saved poses are in the room's coordinates; shown ones in the Stage's (RoomFrame). Identity by default. */
+    private val inStage:(com.ivory.magicgardenspatial.domain.model.PotTransform)->com.ivory.magicgardenspatial.domain.model.PotTransform={it},
+    private val inRoom:(com.ivory.magicgardenspatial.domain.model.PotTransform)->com.ivory.magicgardenspatial.domain.model.PotTransform={it}) {
     private val mutex=Mutex()
     private val provisional=mutableSetOf<SpatialObjectType>()
 
@@ -39,8 +44,12 @@ internal class FullPlantSettler(private val scene:RoomGardenScene,private val la
     /** The player released this plant: its pose is the player's from now on. */
     suspend fun moved(type:SpatialObjectType) { withContext(Dispatchers.IO) { marker.settle(setOf(type)) } }
 
-    suspend fun run(frame:PlayerFrame,supports:Collection<DetectedSurface>,dragging:String?) = mutex.withLock {
-        val pending=withContext(Dispatchers.IO) { marker.unsettled() }
+    suspend fun run(entry:PlayerFrame,supports:Collection<DetectedSurface>,dragging:String?) = mutex.withLock {
+        // Immersive Garden: measured from the standing spot (not from where the head happens to be), straight ahead.
+        val frame=if(immersive) PlayerFrame(com.ivory.magicgardenspatial.domain.surface.SurfacePoint(0f,entry.head.y,0f)) else entry
+        var pending=withContext(Dispatchers.IO) { marker.unsettled() }
+        // Immersive Garden: the Magic Tree has a fixed spot (ImmersiveGardenLayout.magicTree); it is never settled here.
+        if(immersive && SpatialObjectType.MAGIC_TREE in pending) { withContext(Dispatchers.IO) { marker.settle(setOf(SpatialObjectType.MAGIC_TREE)) };pending=pending-SpatialObjectType.MAGIC_TREE }
         if(pending.isEmpty()) return@withLock
         magic.initialize()
         val saved=layout.state.value.layout ?: return@withLock
@@ -50,14 +59,14 @@ internal class FullPlantSettler(private val scene:RoomGardenScene,private val la
             SpatialObjectType.TOMATO_CLOCK -> saved.clock.id
             else -> saved.tree.id
         }
-        fun current(type:SpatialObjectType)=when(type) {
+        fun current(type:SpatialObjectType)=inStage(when(type) {
             SpatialObjectType.MAGIC_TREE -> magicState.transform ?: MagicTreeModel.fullInitial
             SpatialObjectType.TOMATO_CLOCK -> saved.clock.transform
             else -> saved.tree.transform
-        }
+        })
         val requests=pending.filter { it!=SpatialObjectType.MAGIC_TREE || (magicState.loaded && magicState.writable) }.map { type ->
             PlantRequest(type.name,scene.footprint(id(type))?.takeIf { it.valid() } ?: CorePlantArrangement.fullFootprint(type),
-                CorePlantArrangement.fullLateral(type))
+                if(immersive && type==SpatialObjectType.MAGIC_TREE) 0f else CorePlantArrangement.fullLateral(type))
         }
         val plan=if(supports.isEmpty()) emptyMap() else withContext(Dispatchers.Default) { FullPlantPlacement.choose(supports,frame,requests) }
         val settled=mutableSetOf<SpatialObjectType>()
@@ -71,7 +80,7 @@ internal class FullPlantSettler(private val scene:RoomGardenScene,private val la
             if(runCatching { LayoutValidation.validate(listOf(FlowerpotData(id(type),pose))) }.isFailure) continue
             val snapshot=SpatialObjectSnapshot(id(type),type,pose)
             scene.place(snapshot) // No effect before the model is loaded; the load then uses the saved pose.
-            if(type==SpatialObjectType.MAGIC_TREE) magic.save(pose) else layout.move(snapshot)
+            if(type==SpatialObjectType.MAGIC_TREE) magic.save(inRoom(pose)) else layout.move(snapshot.copy(transform=inRoom(pose)))
             if(rest!=null) settled.add(type) else provisional.add(type)
             Log.i("MagicGardenRoom","FULL_PLANT_PLACED type=$type source=${when {rest==null->"comfort";rest.surfaceId==null->"floor-level";rest.table->"table";else->"floor"}} " +
                 "surface=${rest?.surfaceId} position=$p supports=${supports.size} head=${frame.head} ahead=${frame.ahead}")

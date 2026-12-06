@@ -31,6 +31,19 @@ internal class GardenScene(private var pomodoroAvailable:Boolean = true,private 
         TodoTreeGateProbe.report("Shared",tree?.root)
         setPomodoroAvailable(pomodoroAvailable)
         if(!presented) panelRoots.forEach {it.enabled=false}
+        announce()
+    }
+    /**
+     * v1.1 Workspace grow-in: called for every core plant that is visible, each time that may have changed
+     * (the receiver ignores a plant it has seen). Display only.
+     */
+    internal var onAdmitted:((SpatialObjectInstance)->Unit)?=null
+    /** A plant whose first place is still being chosen is announced after it has been placed. */
+    internal var arrivalHold:(SpatialObjectType)->Boolean={false}
+    fun announce() {
+        val hook=onAdmitted ?: return
+        if(!presented) return
+        for(plant in listOfNotNull<SpatialObjectInstance>(magic,tree,clock)) if(plant.root.enabled && !arrivalHold(plant.type)) hook(plant)
     }
     private var magic:com.ivory.magicgardenspatial.content.assets.MagicTreeInstance?=null
     private var magicPlaced=false
@@ -57,12 +70,96 @@ internal class GardenScene(private var pomodoroAvailable:Boolean = true,private 
             SpaceEntityOwner.trace("IMPORT_ATTACH","space=Shared type=MAGIC_TREE entity=${instance.root.id} owner=${parent.id} generation=${ticket?.generation}")
         } catch(e:Exception) {instance.destroy();throw e}
     }
-    fun bindMagicPanel(panel:Entity?,scale:Float,visible:Boolean,expanded:Boolean=true) {
+    /**
+     * v1.1 movable plant panels. A panel stays a child of its plant; the player's drag is kept as an offset from
+     * the panel's default place, so the panel follows the plant. A moved panel is kept inside the volume.
+     * Plant poses, colliders and saves are untouched.
+     */
+    private val panelOffsets=mutableMapOf<PanelKey,Vector3>()
+    private val panelBars=mutableMapOf<PanelKey,PanelGrabBar>()
+    private var magicBind:Triple<Float,Boolean,Boolean>?=null
+    fun panelBar(key:PanelKey)=panelBars[key]
+    private fun bar(key:PanelKey)=panelBars.getOrPut(key) {PanelGrabBar("Shared${key.name}PanelBar",false,"Shared:${key.name}").also {registerPanel(it.entity())}}
+    fun panelOffset(key:PanelKey)=(panelOffsets[key] ?: Vector3.ZERO).let {PanelOffset(it.x,it.y,it.z)}
+    /** Saved offsets, applied by the next refresh. [skip] is the panel in the player's hand. */
+    fun setPanelOffsets(offsets:(PanelKey)->PanelOffset,skip:PanelKey?=null) {
+        var changed=false
+        for(key in PanelKey.entries) {
+            if(key==skip) continue
+            val o=PanelOffset.limited(offsets(key));val next=if(o.zero) null else Vector3(o.x,o.y,o.z)
+            val before=panelOffsets[key]
+            if(before?.let {PanelOffset(it.x,it.y,it.z)}!=next?.let {PanelOffset(it.x,it.y,it.z)}) changed=true
+            if(next==null) panelOffsets.remove(key) else panelOffsets[key]=next
+        }
+        if(changed) {refreshTimerPanel();rebindMagic(false)}
+    }
+    private val lastTop=mutableMapOf<PanelKey,Float>()
+    /**
+     * Headset round: the height of a plant its panel sits on. Bounds that are empty or not a number never place
+     * the panel (it would vanish or be sent out of the volume): the last good height is used instead.
+     */
+    private fun panelTop(key:PanelKey,instance:SpatialObjectInstance):Float {
+        val bounds=instance.visualBounds(instance.root)
+        return bounds.max.y.takeIf {!bounds.isEmpty() && it.isFinite() && kotlin.math.abs(it)<10f}?.also {lastTop[key]=it} ?: run {
+            Log.w("MagicGardenInput","PANEL_BOUNDS_INVALID space=Shared key=$key bounds=$bounds kept=${lastTop[key]}")
+            PanelDragDiagnostics.invalidBounds.incrementAndGet()
+            lastTop[key] ?: 0.20f
+        }
+    }
+    /** A drag distance in scene metres: moves the panel and its bar now. Display only; the host saves on release. */
+    fun dragPanel(key:PanelKey,delta:Vector3) {
+        if(modeLease?.registered==false) return
+        val before=panelOffsets[key] ?: Vector3.ZERO
+        val o=PanelOffset.limited(PanelOffset(before.x+delta.x,before.y+delta.y,before.z+delta.z))
+        panelOffsets[key]=Vector3(o.x,o.y,o.z)
+        when(key) {
+            PanelKey.Todo -> refreshTodoPanel(true)
+            PanelKey.Timer -> refreshClockPanel(true)
+            PanelKey.Magic -> rebindMagic(true)
+        }
+    }
+    /** The fit of a panel at its default anchor plus the player's offset. [keep] stores the place actually reached. */
+    private fun offsetFit(key:PanelKey,anchor:Vector3,right:Vector3,up:Vector3,width:Float,height:Float,half:Vector3,keep:Boolean):PanelFit? {
+        fun point(v:Vector3)=PanelPoint(v.x,v.y,v.z)
+        val o=panelOffsets[key]
+        if(o==null) return PanelPlacement.fit(point(anchor),point(right),point(up),width,height,point(half))
+        // Vertical: never below the floor of the volume (with room for the bar) and never so high that the panel shrinks.
+        val margin=0.008f
+        val low=minOf(anchor.y,-half.y+margin+2*PanelGrabBar.DROP)
+        val high=maxOf(anchor.y,half.y-margin-height)
+        val wanted=Vector3(anchor.x+o.x,(anchor.y+o.y).coerceIn(low,high),anchor.z+o.z)
+        val fit=PanelPlacement.fit(point(wanted),point(right),point(up),width,height,point(half))
+        if(keep && fit!=null) panelOffsets[key]=Vector3(fit.anchor.x-anchor.x,fit.anchor.y-anchor.y,fit.anchor.z-anchor.z)
+        return fit
+    }
+    private fun rebindMagic(keep:Boolean) {
+        val panel=magicPanel ?: return;val args=magicBind ?: return
+        bindMagicPanel(panel,args.first,args.second,args.third,keep)
+    }
+    fun bindMagicPanel(panel:Entity?,scale:Float,visible:Boolean,expanded:Boolean=true,keep:Boolean=false) {
         panel ?: return
         if(magicPanel!==panel) magicPanel?.enabled=false
-        registerPanel(panel);magicPanel=panel
-        val plant=magic ?: run {panel.enabled=false;return}
-        plant.bindPanel(panel,scale,visible && presented && magicPlaced,expanded)
+        registerPanel(panel);magicPanel=panel;magicBind=Triple(scale,visible,expanded)
+        val plant=magic ?: run {panel.enabled=false;panelBars[PanelKey.Magic]?.hide();return}
+        val offset=panelOffsets[PanelKey.Magic]
+        plant.bindPanel(panel,scale,visible && presented && magicPlaced,expanded,offset ?: Vector3.ZERO)
+        val profile=com.ivory.magicgardenspatial.ui.magictree.MagicTreePanels.profile(expanded)
+        val parent=owner;val half=halfExtent;val anchor=panel.getParent()
+        if(offset!=null && parent!=null && half!=null && anchor!=null) {
+            // A moved panel stays inside the volume, with its bar.
+            val c=anchor.convertPositionTo(panel.transform().position,parent)
+            val dx=PanelBounds.correction(c.x,profile.widthMeters/2,half.x)
+            val dy=PanelBounds.correction(c.y-PanelGrabBar.DROP,profile.heightMeters/2+PanelGrabBar.DROP,half.y)
+            val dz=PanelBounds.correction(c.z,PanelGrabBar.DEPTH,half.z)
+            if(dx!=0f || dy!=0f || dz!=0f) {
+                val inside=Vector3(offset.x+dx,offset.y+dy,offset.z+dz)
+                plant.bindPanel(panel,scale,visible && presented && magicPlaced,expanded,inside)
+                if(keep) panelOffsets[PanelKey.Magic]=inside
+            }
+        }
+        val p=panel.transform().position
+        val counter=plant.root.yawCounter()
+        bar(PanelKey.Magic).place(anchor,Vector3(p.x,p.y-profile.heightMeters/2,p.z)+counter.turn(Vector3(0f,-PanelGrabBar.DROP,PanelGrabBar.FRONT)),panel.enabled,counter.quat())
         TreePanelDiagnostics.sharedVisible=panel.enabled
         TreePanelDiagnostics.sharedRoot=plant.root.id.toString()
         plant.root.transform().position.let {TreePanelDiagnostics.sharedPosition=PotVector(it.x,it.y,it.z)}
@@ -92,6 +189,13 @@ internal class GardenScene(private var pomodoroAvailable:Boolean = true,private 
     internal var plantTap:((Entity?)->Unit)?=null
     fun dispatchPlantPress() {if(presented) plantPress?.invoke()}
     fun dispatchPlantTap(hit:Entity?) {if(!presented) return;Log.i(GARDEN_TAG,"UI_PLANT_TAP target=${hit?.id} resolved=${resolve(hit)?.type}");plantTap?.invoke(hit)}
+    /** v1.1 guide pointer: read-only access to an admitted core plant. */
+    fun plantInstance(type:SpatialObjectType):SpatialObjectInstance?=when(type) {
+        SpatialObjectType.MAGIC_TREE -> magic
+        SpatialObjectType.TODO_TREE -> tree
+        SpatialObjectType.TOMATO_CLOCK -> clock
+        else -> null
+    }
     fun plantRoot(type:SpatialObjectType):Entity?=when(type) {
         SpatialObjectType.MAGIC_TREE -> magic?.root
         SpatialObjectType.TODO_TREE -> tree?.root
@@ -112,7 +216,8 @@ internal class GardenScene(private var pomodoroAvailable:Boolean = true,private 
             Log.i(GARDEN_TAG,"TODO_TREE_GATE space=Shared available=$available enabled=${it.enabled}")
         }
         TodoTreeGateProbe.report("Shared",tree?.root)
-        if(!available) todoPanel?.enabled=false
+        if(!available) {todoPanel?.enabled=false;panelBars[PanelKey.Todo]?.hide()}
+        announce()
     }
     private var clockPlacementVisible=true
     fun setPomodoroAvailable(available:Boolean) {
@@ -120,7 +225,8 @@ internal class GardenScene(private var pomodoroAvailable:Boolean = true,private 
         pomodoroAvailable=available
         PomodoroUnlockGate.apply(clock?.root,presented && available && clockPlacementVisible,"Shared")
         loadingMarker?.enabled=presented && available
-        if(!available) timerPanel?.enabled=false
+        if(!available) {timerPanel?.enabled=false;panelBars[PanelKey.Timer]?.hide()}
+        announce()
     }
     private var owner: Entity?=null
     private var factory: FlowerpotVisualFactory?=null
@@ -280,22 +386,23 @@ internal class GardenScene(private var pomodoroAvailable:Boolean = true,private 
         todoProfile=profile; todoPanelScale=panelScale; todoPanelVisible=visible
         refreshTodoPanel()
     }
-    private fun refreshTodoPanel() {
+    private fun refreshTodoPanel(keep:Boolean=false) {
         val instance=tree ?: return
         val panel=todoPanel ?: return
         val parent=owner ?: return
-        val half=halfExtent ?: run { panel.enabled=false; return }
+        val half=halfExtent ?: run { panel.enabled=false; panelBars[PanelKey.Todo]?.hide(); return }
         val profile=todoProfile ?: return
-        val bounds=instance.visualBounds(instance.root)
-        val top=bounds.max.y
+        val top=panelTop(PanelKey.Todo,instance)
+        // v1.1 rotate bar: the panel keeps its direction when the tree is turned (identity when it was not).
+        val counter=instance.root.yawCounter()
         val origin=instance.root.convertPositionTo(Vector3.ZERO,parent)
-        val right=instance.root.convertPositionTo(Vector3(1f,0f,0f),parent)-origin
+        val right=instance.root.convertPositionTo(counter.turn(Vector3(1f,0f,0f)),parent)-origin
         val up=instance.root.convertPositionTo(Vector3(0f,1f,0f),parent)-origin
         val anchor=instance.root.convertPositionTo(Vector3(0f,top+GardenProjection.PlantGapMeters,0f),parent)
         fun point(v: Vector3)=PanelPoint(v.x,v.y,v.z)
-        val fit=PanelPlacement.fit(point(anchor),point(right),point(up),profile.widthMeters,profile.heightMeters,point(half))
+        val fit=offsetFit(PanelKey.Todo,anchor,right,up,profile.widthMeters,profile.heightMeters,half,keep)
         if(fit!=null) {
-            panel.transform().setPosition(parent.convertPositionTo(Vector3(fit.anchor.x,fit.anchor.y,fit.anchor.z),instance.root))
+            panel.transform().setPosition(parent.convertPositionTo(Vector3(fit.anchor.x,fit.anchor.y,fit.anchor.z),instance.root)).setQuaternion(counter.quat())
                 .setScaleVector(Vector3(todoPanelScale*fit.scale,todoPanelScale*fit.scale,todoPanelScale*fit.scale))
             if(previousTodoFit!=fit) {
                 Log.i(GARDEN_TAG,"TODO_PANEL_FIT id=${profile.attachmentId} scale=${fit.scale} widthMeters=${profile.widthMeters*fit.scale} inside=true")
@@ -303,6 +410,8 @@ internal class GardenScene(private var pomodoroAvailable:Boolean = true,private 
             }
         }
         panel.enabled=presented && todoPanelVisible && instance.root.enabled && fit!=null
+        val p=panel.transform().position
+        bar(PanelKey.Todo).place(instance.root,p+counter.turn(Vector3(0f,-PanelGrabBar.DROP,PanelGrabBar.FRONT)),panel.enabled,counter.quat())
     }
     fun attachTimerPanel(panel: Entity?, visible: Boolean, panelScale: Float, profile: ProjectionProfile) {
         if(modeLease?.registered==false) return
@@ -328,17 +437,23 @@ internal class GardenScene(private var pomodoroAvailable:Boolean = true,private 
         magicPanel?.let {it.transform().setPosition(it.transform().position)}
         if(modeLease?.registered==false) return
         refreshTodoPanel()
+        refreshClockPanel(false)
+    }
+    private fun refreshClockPanel(keep:Boolean) {
+        if(modeLease?.registered==false) return
         val instance=clock ?: return
         val panel=timerPanel ?: return
         val parent=owner ?: return
-        val half=halfExtent ?: run { panel.enabled=false; return }
+        val half=halfExtent ?: run { panel.enabled=false; panelBars[PanelKey.Timer]?.hide(); return }
         val profile=projection ?: return
         fun point(v: Vector3)=PanelPoint(v.x,v.y,v.z)
         fun vector(p: PanelPoint)=Vector3(p.x,p.y,p.z)
+        // v1.1 rotate bar: the panel keeps its direction when the plant is turned (identity when it was not).
+        val counter=instance.root.yawCounter()
         val origin=instance.root.convertPositionTo(Vector3.ZERO,parent)
-        val right=instance.root.convertPositionTo(Vector3(1f,0f,0f),parent)-origin
+        val right=instance.root.convertPositionTo(counter.turn(Vector3(1f,0f,0f)),parent)-origin
         val up=instance.root.convertPositionTo(Vector3(0f,1f,0f),parent)-origin
-        val top=instance.visualBounds(instance.root).max.y
+        val top=panelTop(PanelKey.Timer,instance)
         val anchor=instance.root.convertPositionTo(Vector3(0f,top+GardenProjection.PlantGapMeters,0f),parent)
         if(projectionDiagnosticPending) {
             for(candidate in listOf(GardenProjection.Expanded,GardenProjection.Compact)) {
@@ -348,9 +463,9 @@ internal class GardenScene(private var pomodoroAvailable:Boolean = true,private 
             }
             projectionDiagnosticPending=false
         }
-        val fit=PanelPlacement.fit(point(anchor),point(right),point(up),profile.widthMeters,profile.heightMeters,point(half))
+        val fit=offsetFit(PanelKey.Timer,anchor,right,up,profile.widthMeters,profile.heightMeters,half,keep)
         if(fit!=null) {
-            panel.transform().setPosition(parent.convertPositionTo(vector(fit.anchor),instance.root))
+            panel.transform().setPosition(parent.convertPositionTo(vector(fit.anchor),instance.root)).setQuaternion(counter.quat())
                 .setScaleVector(Vector3(projectionScale*fit.scale,projectionScale*fit.scale,projectionScale*fit.scale))
             if(previousPanelFit!=fit) {
                 Log.i(GARDEN_TAG,"TIMER_PANEL_FIT targetWidth=${profile.widthMeters} widthLocalMeters=${profile.widthMeters*fit.scale} "+
@@ -359,6 +474,7 @@ internal class GardenScene(private var pomodoroAvailable:Boolean = true,private 
             }
         } else if(projectionRequested) Log.w(GARDEN_TAG,"TIMER_PANEL_NO_FIT anchor=$anchor half=$half")
         panel.enabled=presented && projectionRequested && instance.root.enabled && fit!=null
+        panel.transform().position.let {p -> bar(PanelKey.Timer).place(instance.root,p+counter.turn(Vector3(0f,-PanelGrabBar.DROP,PanelGrabBar.FRONT)),panel.enabled,counter.quat())}
         if(timerPanelVisible!=panel.enabled) {
             timerPanelVisible=panel.enabled
             Log.i(GARDEN_TAG,"TIMER_PANEL_VISIBILITY visible=${panel.enabled} clock=${instance.id}")
@@ -446,6 +562,10 @@ internal class GardenScene(private var pomodoroAvailable:Boolean = true,private 
     }
     // Polish: the unsaved default sits near the volume's mid height instead of its top (saved poses win).
     fun hudDefaultReference(): PotVector? = halfExtent?.let { UiComfortDefaults.sharedMenuReference(PotVector(it.x,it.y,it.z)) }
+    /** Half the volume's size (metres), once measured. */
+    fun regionHalf(): Vector3? = halfExtent
+    /** v1.1 switch portal: an entity of the volume itself, not under the plants' owner, so it shows while they are hidden. */
+    fun attachFree(entity: Entity): Boolean { val c=content ?: return false; c.addEntity(entity); return true }
     fun measureRegion(content: SpatialViewContent) {
         val parent=owner ?: return
         val corner=content.convertPosition(Vector3.ZERO,ViewCoordinateSpace.Local,parent)
@@ -453,6 +573,18 @@ internal class GardenScene(private var pomodoroAvailable:Boolean = true,private 
         if(half.x<=0f || half.y<=0f || half.z<=0f || half==halfExtent) return
         halfExtent=half
         Log.i(GARDEN_TAG,"REGION_READY halfExtentMeters=$half count=${instances.size}")
+        com.ivory.magicgardenspatial.ui.developer.VolumeSizeSpike.reporter=::volumeSpikeReport
+    }
+    /** v1.1 DEV spike, read only: the measured volume and whether each plant's visual is inside it. */
+    private fun volumeSpikeReport():String {
+        val parent=owner ?: return "no owner";val half=halfExtent ?: return "no region"
+        fun r(v:Float)=Math.round(v*1000)/1000f
+        return "half=(${r(half.x)},${r(half.y)},${r(half.z)}) "+SpatialObjectType.entries.mapNotNull {type ->
+            val instance=plantInstance(type) ?: return@mapNotNull null
+            val b=instance.visualBounds(parent);val p=instance.root.transform().position
+            val inside=!b.isEmpty() && b.min.x>=-half.x && b.max.x<=half.x && b.min.y>=-half.y && b.max.y<=half.y && b.min.z>=-half.z && b.max.z<=half.z
+            "${type.name}{enabled=${instance.root.enabled} root=(${r(p.x)},${r(p.y)},${r(p.z)}) min=(${r(b.min.x)},${r(b.min.y)},${r(b.min.z)}) max=(${r(b.max.x)},${r(b.max.y)},${r(b.max.z)}) inside=$inside}"
+        }.joinToString(" ")
     }
     fun parentDelta(pixels: Vector3): Vector3? {
         val parent=owner ?: return null
@@ -475,6 +607,42 @@ internal class GardenScene(private var pomodoroAvailable:Boolean = true,private 
             Log.w(GARDEN_TAG,"POT_NO_FIT id=${instance.id} bounds=$b half=$half"); return null
         }
         return Vector3(delta.x.coerceIn(low.x,high.x),delta.y.coerceIn(low.y,high.y),delta.z.coerceIn(low.z,high.z))
+    }
+    /**
+     * v1.1 rotate bar: turns a core plant to [base] plus [steps] steps about the vertical axis and keeps it inside
+     * the volume. Its panels keep their place and direction. Display only: the host saves the returned pose.
+     * Null when the plant is not there or the turned plant has no room (then nothing changes).
+     */
+    fun turn(type:SpatialObjectType,base:PotRotation,steps:Int):SpatialObjectSnapshot? {
+        if(modeLease?.registered==false) return null
+        val instance=plantInstance(type) ?: return null
+        val t=instance.root.transform();val before=t.quaternion
+        val q=PlantYaw.turned(base,steps)
+        t.setQuaternion(com.pico.spatial.core.math.Quat(q.x,q.y,q.z,q.w))
+        val inside=constrain(instance,Vector3.ZERO)
+        if(inside==null) {t.setQuaternion(before);return null}
+        if(inside!=Vector3.ZERO) t.setPosition(t.position+inside)
+        refreshTimerPanel();rebindMagic(false)
+        Log.i(GARDEN_TAG,"OBJECT_TURNED space=Shared type=$type steps=$steps yawDeg=${Math.toDegrees(PlantYaw.yaw(q).toDouble()).toInt()} nudged=${inside!=Vector3.ZERO}")
+        return instance.snapshotObject()
+    }
+    /** Where a plant's rotate bar sits (owner coordinates): at its base, just in front of it, inside the volume. */
+    fun rotateBarAt(type:SpatialObjectType,halfWidth:Float):Vector3? {
+        val half=halfExtent ?: return null
+        // Headset round: at the front edge of the plant's footprint (the Workspace has no head: the front of the volume).
+        val instance=plantInstance(type)?.takeIf {it.root.enabled} ?: return null
+        val front=instance.rotateBarPlace(null,0.012f,RotateBarPlace.SHARED_MARGIN_M)?.position ?: return null
+        val b=instance.visualBounds(instance.root);val t=instance.root.transform();val p=t.position;val q=t.quaternion;val s=t.scaleVector
+        // A plant saved at the very front of the volume has no room in front: the bar goes beside it, never inside it.
+        val at=RotateBarPlace.inVolume(front,PotVector(p.x,p.y,p.z),PotRotation(q.x,q.y,q.z,q.w),PotVector(b.min.x,b.min.y,b.min.z),
+            PotVector(b.max.x,b.max.y,b.max.z),PotVector(s.x,s.y,s.z),PotVector(half.x,half.y,half.z),halfWidth,RotateBarPlace.SHARED_MARGIN_M)
+        return Vector3(at.x,at.y,at.z)
+    }
+    /** A display-only native control directly under the owner (rotate bars); excluded from plant gestures. */
+    fun attachControl(entity:Entity?) {
+        entity ?: return
+        registerPanel(entity)
+        if(entity.getParent()!==owner) owner?.addChild(entity)
     }
     fun findFreeTransform(): PotTransform? {
         val parent = owner ?: return null
@@ -514,6 +682,8 @@ internal class GardenScene(private var pomodoroAvailable:Boolean = true,private 
             if(ancestor!=null) panel.getParent()?.removeChild(panel)
         }
         runeVfx?.close();runeVfx=null
+        panelBars.values.forEach {bar -> bar.entity()?.let(panelRoots::remove);bar.close()}
+        panelBars.clear();panelOffsets.clear();magicBind=null
         magic=null;magicPlaced=false;magicPanel=null
         owner?.destroy(); instances.clear(); applied.clear(); tree=null; appliedTree=null; treePlacementAttempted=false; panelRoots.clear(); todoPanel=null; todoProfile=null; previousTodoFit=null; previousTreeRayProbe=null
         loadingMarker=null; timerPanel=null; timerPanelVisible=null; projection=null; previousPanelFit=null; projectionDiagnosticPending=true; projectionRequested=false; factory?.close(); factory=null; owner=null; content=null; halfExtent=null; clock=null; appliedClock=null; clockPlacementAttempted=false

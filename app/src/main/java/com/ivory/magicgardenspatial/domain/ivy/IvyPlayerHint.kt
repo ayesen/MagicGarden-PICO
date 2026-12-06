@@ -1,16 +1,21 @@
 package com.ivory.magicgardenspatial.domain.ivy
 
+import com.ivory.magicgardenspatial.domain.text.Str
+
 /**
  * Player-facing reasons why Plant / Erase Ivy cannot work right now. Pure and read-only: it only
  * explains state that the Ivy session already has; it never changes drawing, binding or storage.
  */
-enum class IvyPlayerHint(val text:String) {
-    Locked("Ivy is locked. Claim its seed at the Magic Tree first."),
-    TrackingDenied("Room scanning is not allowed. Allow it in Settings, then re-enter."),
-    TrackingUnavailable("Wall tracking is unavailable. Complete room setup, then re-enter."),
-    TrackingStarting("Still looking for your room. Complete room setup if this stays."),
-    NoWall("No wall detected. Please complete room setup, then try again."),
-    NoController("No controller available. Use a controller to draw Ivy.");
+enum class IvyPlayerHint(private val key:Str) {
+    Locked(Str.IVY_HINT_LOCKED),
+    TrackingDenied(Str.IVY_HINT_DENIED),
+    TrackingUnavailable(Str.IVY_HINT_UNAVAILABLE),
+    TrackingStarting(Str.IVY_HINT_STARTING),
+    NoWall(Str.IVY_HINT_NO_WALL),
+    NoController(Str.IVY_HINT_NO_CONTROLLER);
+
+    /** The hint in the current language. */
+    val text:String get()=key.text()
 
     /** Snapshot of existing session state. [sinceEnterMs] is the time since Plant/Erase was entered. */
     data class Input(val planting:Boolean,val erasing:Boolean,val trackingRunning:Boolean,val trackingStatus:String,

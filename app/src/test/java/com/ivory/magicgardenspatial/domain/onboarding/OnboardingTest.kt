@@ -171,7 +171,8 @@ class OnboardingTest {
         val lines = manifest.readLines()
         assertTrue(lines.any { it.startsWith(FileOnboardingRepository.NAME + "=") })
         File(copy.backup, FileOnboardingRepository.NAME).delete()
-        manifest.writeText(lines.filterNot { it.startsWith(FileOnboardingRepository.NAME + "=") }.joinToString("\n") + "\n")
+        // (Such a backup is also older than the v1.1 decorations file, so it lists neither.)
+        manifest.writeText(lines.filterNot { it.startsWith(FileOnboardingRepository.NAME + "=") || it.startsWith(FileDecorRepository.NAME) }.joinToString("\n") + "\n")
         assertTrue(files.verifyBackup(copy.backup))
         // An unknown key set is still rejected.
         manifest.writeText((lines + "surprise.txt=-").joinToString("\n") + "\n")

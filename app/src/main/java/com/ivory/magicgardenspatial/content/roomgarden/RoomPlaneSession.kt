@@ -30,7 +30,7 @@ import kotlinx.coroutines.*
 import java.util.concurrent.atomic.AtomicInteger
 
 /** Official 6.1.9 adapter. Native meshes are detected data only; no synthetic production source. */
-internal class RoomPlaneSession(private val placement:SurfacePlacementController,private val diagnosticsEnabled:Boolean=false):RoomGardenFeature {
+internal class RoomPlaneSession(private val placement:SurfacePlacementController,private val diagnosticsEnabled:Boolean=false):RoomGardenFeature,IvySurfaceSource {
     private data class Visual(val owner:Entity,val wire:ModelEntity,var hit:Entity?,val kind:SurfaceKind,
         var diagnosticVertices:List<Vector3> = emptyList(),var wall:IvyWall?=null,var wallBackMesh:MeshResource?=null)
     private var ivyPlanting=false
@@ -275,12 +275,44 @@ internal class RoomPlaneSession(private val placement:SurfacePlacementController
         Log.i(TAG,"SUPPORT_HIGHLIGHT shown=${highlights.count { it.value.second.enabled }} supports=${sensedSupports.size} built=$built labels=${sensedSupports.values.map { it.label }}")
     }
     internal fun highlightedSupports()=highlights.filter { it.value.second.enabled }.keys.toSet()
+    // v1.1 wall items: while one is dragged every wall it can hang on is shown, like the supports above. Visual
+    // only: no collider, so the overlay never takes a ray (Ivy rays included). One mesh and one material per wall.
+    private val wallHighlights=linkedMapOf<String,Pair<com.ivory.magicgardenspatial.domain.decor.WallFace,ModelEntity>>()
+    /** Frozen copies of the walls an item can hang on, facing [toward] (the player's head). */
+    fun wallFaces(toward:SurfacePoint?):List<com.ivory.magicgardenspatial.domain.decor.WallFace> =
+        if(com.ivory.magicgardenspatial.ui.inventory.GardenDecorDiagnostics.hideWalls) emptyList() else sensedWalls.values.mapNotNull { com.ivory.magicgardenspatial.domain.decor.WallMount.face(it,toward) }
+    /** @param first a wall that is shown before the others (the wall a dragged item is on): the number built per drag is limited. */
+    fun highlightWalls(active:Boolean,toward:SurfacePoint?=null,first:String?=null) {
+        val parent=root ?: return
+        if(!active) { wallHighlights.values.forEach { if(it.second.enabled) it.second.enabled=false };return }
+        val faces=wallFaces(toward).sortedBy { if(it.id==first) 0 else 1 }.associateBy { it.id }
+        (wallHighlights.keys-faces.keys).toList().forEach { wallHighlights.remove(it)?.second?.destroy() }
+        var built=0
+        for((id,face) in faces) {
+            val existing=wallHighlights[id]
+            if(existing?.first==face) { existing.second.enabled=true;continue }
+            if(built>=MAX_HIGHLIGHTS_PER_DRAG || wallHighlights.size>=MAX_HIGHLIGHTS) { existing?.second?.enabled=true;continue }
+            runCatching {
+                val lift=face.normal*HIGHLIGHT_LIFT
+                val mesh=PlaneMeshGeometry.create(face.vertices.map { Vector3(it.x+lift.x,it.y+lift.y,it.z+lift.z) },face.indices,"WallHighlight_$id")
+                val material=UnlitMaterial.create(com.pico.spatial.core.ecs.resource.BlendingMode.TRANSPARENT).apply {
+                    setBaseColor(Color4(0.35f,1f,0.55f,1f));setOpacity(0.20f)
+                    setCullingMode(MaterialCullingMode.NONE);setDepthTest(true);setDepthWrite(false)
+                }
+                val entity=ModelEntity(mesh,material).also { it.setName("WallHighlight_$id");parent.addChild(it) }
+                existing?.second?.destroy()
+                wallHighlights[id]=face to entity;built++
+            }.onFailure { Log.e(TAG,"WALL_HIGHLIGHT_FAILED id=$id",it) }
+        }
+        Log.i(TAG,"WALL_HIGHLIGHT shown=${wallHighlights.count { it.value.second.enabled }} walls=${faces.size} built=$built")
+    }
+    internal fun highlightedWalls()=wallHighlights.filter { it.value.second.enabled }.keys.toSet()
     private var heldWall:String?=null
     private val steadied=linkedMapOf<String,Pair<PlaneAnchor,Boolean>>()
     private var steadiedUpdates=0
     private var steadiedLogged=0L
     /** QA2 P0-A: the wall of the stroke in progress (or waiting to be committed); null releases it. */
-    fun holdWall(id:String?) {
+    override fun holdWall(id:String?) {
         if(id==heldWall) return
         val released=heldWall;heldWall=id
         Log.i(TAG,"IVY_WALL_HOLD wall=$id released=$released")
@@ -428,13 +460,13 @@ internal class RoomPlaneSession(private val placement:SurfacePlacementController
         }
         return null
     }
-    fun wallGeometry():Map<String,IvyWall> = sensedWalls.toMap()
-    internal fun drawingInventory():String {
+    override fun wallGeometry():Map<String,IvyWall> = sensedWalls.toMap()
+    override fun drawingInventory():String {
         val surfaces=placement.state.value.surfaces.values
         return "raw=${surfaces.size} rawVertical=${surfaces.count { it.orientation==SurfaceOrientation.Vertical }} " +
             "eligibleWalls=${wallGeometry().size} verticalLabels=${surfaces.filter { it.orientation==SurfaceOrientation.Vertical }.groupingBy { it.label }.eachCount()}"
     }
-    fun wallId(entity:Entity?):String? {
+    override fun wallId(entity:Entity?):String? {
         var node=entity
         while(node!=null) {
             visuals.entries.firstOrNull { it.value.owner==node && it.value.kind==SurfaceKind.Wall }?.let { return it.key }
@@ -442,12 +474,12 @@ internal class RoomPlaneSession(private val placement:SurfacePlacementController
         }
         return null
     }
-    fun trackingRunning()=placement.state.value.tracking
+    override fun trackingRunning()=placement.state.value.tracking
     /** Read-only tracking status text (state name or failure reason) for player hints. */
-    fun trackingStatus()=placement.state.value.status
+    override fun trackingStatus()=placement.state.value.status
     /** Count of currently eligible sensed walls, without copying the map. */
-    fun wallCount()=sensedWalls.size
-    fun drawingMode(enabled:Boolean) {
+    override fun wallCount()=sensedWalls.size
+    override fun drawingMode(enabled:Boolean) {
         ivyPlanting=enabled
         if(enabled) flushNative(wallsOnly=true) else {releaseSteadied();scheduleNative()}
         render(placement.state.value)
@@ -510,6 +542,7 @@ internal class RoomPlaneSession(private val placement:SurfacePlacementController
         nativeDrain?.cancel();nativeDrain=null;pendingNative.clear();sensedWalls.clear();sensedSupports.clear();steadied.clear();heldWall=null
         visuals.values.forEach { it.owner.destroy() }; visuals.clear(); preview?.enabled=false
         highlights.values.forEach { it.second.destroy() };highlights.clear()
+        wallHighlights.values.forEach { it.second.destroy() };wallHighlights.clear()
     }
     fun stop() {
         diagnosticSummary("STOP_BEFORE_CLEAR")

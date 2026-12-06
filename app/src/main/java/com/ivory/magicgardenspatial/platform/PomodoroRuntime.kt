@@ -57,7 +57,9 @@ class PomodoroRuntime(filesDir: File, private val config: PomodoroConfig = Pomod
             check(!retired && !readOnly) {"Inactive developer profile"}
             val owner = session ?: PomodoroSession(repository, MonotonicClock { SystemClock.elapsedRealtime() }, config, rewards)
                 .also { session = it; Log.i("MagicGardenTimer", "TIMER_READY phase=${it.peek().phase} remainingMs=${it.peek().remainingMillis} unfinishedSessionDiscarded=true") }
-            action(owner).also { mutableState.value = it; mutableError.value = null }
+            val before = owner.peek().phase
+            action(owner).also { mutableState.value = it; mutableError.value = null
+                com.ivory.magicgardenspatial.domain.audio.GardenAudio.cues.timerChanged(before, it.phase) }
         }
     }
 }

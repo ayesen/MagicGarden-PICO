@@ -150,7 +150,7 @@ class SessionUxInstrumentedTest {
                 }
                 fail(text+" remained enabled")
             }
-            label("Pomodoro Potato Plant"); label("25:00"); label("Start"); label("Back")
+            label("Pomodoro Plant"); label("25:00"); label("Start"); label("Back")
             assertEquals(restoredIdle,snapshot.value)
             click("Collapse"); inst.runOnMainSync { expanded.value=true }
             label("25:00"); assertEquals(restoredIdle,snapshot.value)

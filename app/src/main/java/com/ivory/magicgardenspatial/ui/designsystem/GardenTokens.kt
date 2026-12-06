@@ -36,6 +36,21 @@ object GardenText {
     val OnControl = GardenPalette.ForestInk
 }
 /**
+ * The To-Do tick mark on the dark botanical panel: a cream outline circle when open, a solid cream circle when
+ * done. One light role for both states, so the mark is as readable as body text (GardenContrastTest).
+ */
+object GardenCheck {
+    val Mark = GardenText.Primary
+    /** The tick drawn inside the solid circle. */
+    val OnMark = GardenText.OnControl
+    /** Whole touch target, the circle inside it and the outline width (dp). */
+    const val TARGET_DP = 64
+    const val CIRCLE_DP = 36
+    const val OUTLINE_DP = 3
+    /** Dark panel left between the circle and the edge of the target: the guide's gold ring is drawn there. */
+    const val RING_ROOM_DP = (TARGET_DP - CIRCLE_DP) / 2
+}
+/**
  * A background and the text colours that belong on it. Text colour always follows the background the
  * player actually sees: light text on the dark panel, dark ink on yellow / sage fills. UI code takes
  * both colours from one pair and never combines a text colour with another pair's background.

@@ -25,7 +25,6 @@ import com.ivory.magicgardenspatial.platform.SpatialApplication
 import com.ivory.magicgardenspatial.domain.developer.DeveloperAction
 import com.ivory.magicgardenspatial.domain.todo.TaskResult
 import com.ivory.magicgardenspatial.domain.progression.*
-import com.ivory.magicgardenspatial.ui.hud.MainHudDiagnostics
 import com.ivory.magicgardenspatial.content.TreePanelDiagnostics
 import com.pico.spatial.core.container.*
 import kotlinx.coroutines.runBlocking
@@ -82,7 +81,7 @@ class DeveloperPanelInstrumentedTest {
     private fun launch() {
         check(app.filesDir.canonicalPath.startsWith(context.cacheDir.canonicalPath+"/ui-qa-"))
         context.startActivity(context.packageManager.getLaunchIntentForPackage(context.packageName)!!)
-        await("Shared Menu/Tree/DEV roots") {MainHudDiagnostics.native.enabled && TreePanelDiagnostics.sharedVisible && nodes().any {label(it,"DEV")}}
+        await("Shared Menu/Tree/DEV roots") {MenuProbe.enabled && TreePanelDiagnostics.sharedVisible && nodes().any {label(it,"DEV")}}
     }
     // Android's profileInstalled marker can change after APK replacement; it is not a game save.
     private fun rootHashes()=app.filesDir.listFiles()!!.filter {it.isFile &&
@@ -124,13 +123,15 @@ class DeveloperPanelInstrumentedTest {
         operation(DeveloperAction.All)
         assertTrue(app.todoTasks.state.value.tasks.isEmpty());assertEquals(0,app.productivityRewards.state.value.ivyCapacity)
         assertTrue(app.productivityRewards.state.value.claimedStageIds.isEmpty())
-        await("Fresh nourishment UI") {nodes().any {label(it,"0/1")}}
+        // 5B revision: a fresh test generation starts with the first gift ready ("1/1"), not with an empty "0/1" stage.
+        assertTrue(app.developerProfiles.services.value.delivery.giftPendingNow())
+        await("Fresh nourishment UI") {nodes().any {label(it,"1/1")}}
         click("Diagnostics");assertTrue(nodes().any {label(it,"Unified Developer Debug Panel")})
         click("Enter Garden")
         await("Full Space panel") {context.getSelfSpaceState()==SpaceState.FULL_SPACE && nodes().any {label(it,"Unified Developer Debug Panel")}}
         await("One active Full developer action") {nodes().count {label(it,"Close DEV") && it.config.contains(SemanticsActions.OnClick)}==1}
         click("Back to Workspace")
-        await("Shared Space panel") {context.getSelfSpaceState()==SpaceState.SHARED_SPACE && MainHudDiagnostics.native.enabled && nodes().any {label(it,"Unified Developer Debug Panel")}}
+        await("Shared Space panel") {context.getSelfSpaceState()==SpaceState.SHARED_SPACE && MenuProbe.enabled && nodes().any {label(it,"Unified Developer Debug Panel")}}
         await("One active Shared developer action") {nodes().count {label(it,"Close DEV") && it.config.contains(SemanticsActions.OnClick)}==1}
         // The only new root-level file is the atomic developer profile pointer.
         assertEquals(original,rootHashes().filterKeys {it in original})
@@ -235,7 +236,7 @@ class DeveloperPanelInstrumentedTest {
         assertEquals(SpaceState.FULL_SPACE,context.getSelfSpaceState())
         assertEquals(menuRoot,TreePanelDiagnostics.fullMenuRoot);assertEquals(treeRoot,TreePanelDiagnostics.fullRoot)
         click("Close DEV");click("DEV")
-        click("Back to Workspace");await("Shared restoration") {context.getSelfSpaceState()==SpaceState.SHARED_SPACE && MainHudDiagnostics.native.enabled}
+        click("Back to Workspace");await("Shared restoration") {context.getSelfSpaceState()==SpaceState.SHARED_SPACE && MenuProbe.enabled}
         click("Safe resets");click("Reset Test Progress");click("Cancel")
         click("Close DEV")
         android.util.Log.i("MagicGardenQa","DEV_FULL_RESET_PASS pid=${android.os.Process.myPid()} generation=${app.developerProfiles.services.value.id}")
@@ -253,7 +254,7 @@ class DeveloperPanelInstrumentedTest {
         await("Full confirmation after restart") {nodes().any {label(it,"Developer reset confirmation")}}
         click("Cancel");assertEquals(generation,app.developerProfiles.services.value.id)
         click("Close DEV");click("DEV")
-        click("Back to Workspace");await("Shared after Full restart probe") {context.getSelfSpaceState()==SpaceState.SHARED_SPACE && MainHudDiagnostics.native.enabled}
+        click("Back to Workspace");await("Shared after Full restart probe") {context.getSelfSpaceState()==SpaceState.SHARED_SPACE && MenuProbe.enabled}
         click("Close DEV")
         android.util.Log.i("MagicGardenQa","DEV_FULL_RESTART_PASS pid=${android.os.Process.myPid()} generation=$generation")
     }

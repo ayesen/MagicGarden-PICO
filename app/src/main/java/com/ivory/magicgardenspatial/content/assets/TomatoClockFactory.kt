@@ -18,7 +18,7 @@ internal class TomatoClockInstance(
     override val id: String,
     override val root: Entity,
     private val grabMarker: Entity,
-    private val visual: Entity,
+    override val visual: Entity,
 ) : SpatialObjectInstance {
     override val type = SpatialObjectType.TOMATO_CLOCK
     override fun visualBounds(relativeTo: Entity?) = visual.getVisualBounds(relativeTo, true, true)
@@ -77,7 +77,7 @@ internal class TomatoClockFactory(private val loader: AssetModelLoader) {
                 collisionShape = listOf(ShapeResource.createBox(colliderSize)),
                 physicsMaterial = PhysicsMaterialResource(),
             ))
-            root.components.set(InteractableComponent())
+            root.components.set(InteractableComponent());com.ivory.magicgardenspatial.content.HoverMark.on(root)
             StartupTrace.mark("COLLIDER_READY","durationMs=${StartupTrace.now()-assemblyStart}")
             val models = mutableListOf<ModelComponent>()
             fun inspect(entity: Entity) {

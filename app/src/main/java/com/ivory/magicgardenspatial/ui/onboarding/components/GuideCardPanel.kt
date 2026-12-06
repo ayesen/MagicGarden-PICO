@@ -1,5 +1,6 @@
 package com.ivory.magicgardenspatial.ui.onboarding.components
 
+import com.ivory.magicgardenspatial.domain.text.Str
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -18,7 +19,8 @@ import com.pico.spatial.ui.design.Text
  * lines, one action row. Stateless; [claim] supplies the existing Claim Seed button for the claim step.
  */
 @Composable
-internal fun GuideCardPanel(guide: GardenGuide, card: GuideCard, modifier: Modifier = Modifier, claim: @Composable () -> Unit) {
+internal fun GuideCardPanel(guide: GardenGuide, card: GuideCard, modifier: Modifier = Modifier,
+    target: GuideTarget? = null, claim: @Composable () -> Unit) {
     Column(modifier.semantics { contentDescription = "Magic Garden guide: ${card.step.name}" },
         verticalArrangement = Arrangement.spacedBy(GardenSpace.Small)) {
         Text(if (guide.confirmingSkip) GuideCopy.SKIP_TITLE else card.title, color = GardenText.Title,
@@ -28,16 +30,17 @@ internal fun GuideCardPanel(guide: GardenGuide, card: GuideCard, modifier: Modif
         Row(Modifier.fillMaxWidth().height(48.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             if (guide.confirmingSkip) {
-                MagicButton("Skip", guide.onConfirmSkip, compact = true, style = MagicButtonStyle.Secondary, accessibilityLabel = "Confirm skip tour")
-                MagicButton("Keep going", guide.onKeepGoing, compact = true, accessibilityLabel = "Keep going")
+                MagicButton(Str.GUIDE_SKIP.text(), guide.onConfirmSkip, compact = true, style = MagicButtonStyle.Secondary, accessibilityLabel = "Confirm skip tour")
+                MagicButton(Str.GUIDE_KEEP_GOING.text(), guide.onKeepGoing, compact = true, accessibilityLabel = "Keep going")
             } else {
                 when (card.action) {
-                    GuideAction.Claim -> claim()
+                    // v1.1: the Claim Seed button gets the soft gold border while the step waits (draw only).
+                    GuideAction.Claim -> Box(Modifier.guideTargetGlow(target, GuideTarget.ClaimSeed)) { claim() }
                     GuideAction.None -> Unit
-                    else -> MagicButton(card.actionLabel ?: "Next", guide.onAction, compact = true,
-                        accessibilityLabel = "Guide: ${card.actionLabel ?: "Next"}")
+                    else -> MagicButton(card.actionLabel ?: Str.GUIDE_NEXT.text(), guide.onAction, compact = true,
+                        accessibilityLabel = "Guide: ${card.actionLabel ?: Str.GUIDE_NEXT.text()}")
                 }
-                if (!guide.preview) MagicButton("Skip tour", guide.onSkip, compact = true, style = MagicButtonStyle.Quiet, accessibilityLabel = "Skip tour")
+                if (!guide.preview) MagicButton(Str.GUIDE_SKIP_TOUR.text(), guide.onSkip, compact = true, style = MagicButtonStyle.Quiet, accessibilityLabel = "Skip tour")
                 if (card.pages > 1) Text("${card.page + 1} / ${card.pages}", color = GardenText.Supporting, fontSize = GardenType.Minimum, maxLines = 1)
                 if (guide.preview) Text("Preview", color = GardenText.Supporting, fontSize = GardenType.Minimum, maxLines = 1)
             }

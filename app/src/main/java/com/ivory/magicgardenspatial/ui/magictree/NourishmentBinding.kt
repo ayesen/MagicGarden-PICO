@@ -1,5 +1,6 @@
 package com.ivory.magicgardenspatial.ui.magictree
 
+import com.ivory.magicgardenspatial.domain.text.Str
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import com.ivory.magicgardenspatial.domain.bottle.ProductivityRewards
@@ -28,7 +29,7 @@ internal fun ClaimSeedButton(rewards: ProductivityRewards) {
     val busy by controller.busy.collectAsState()
     val scope=rememberCoroutineScope()
     val view=rememberNourishmentUiState(rewards,busy)
-    com.ivory.magicgardenspatial.ui.designsystem.MagicButton("Claim Seed",{ view.claimStageId?.let { id -> scope.launch { controller.claim(id) } } },
+    com.ivory.magicgardenspatial.ui.designsystem.MagicButton(Str.CLAIM_SEED.text(),{ view.claimStageId?.let { id -> scope.launch { controller.claim(id) } } },
         enabled=view.canClaim,compact=true,accessibilityLabel="Claim Seed")
 }
 

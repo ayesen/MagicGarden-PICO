@@ -15,7 +15,9 @@ data class PlayerFrame(val head:SurfacePoint,val forward:SurfacePoint=SurfacePoi
 }
 
 /** [footprint] is relative to the plant root (min.y is the base offset). [lateral] is the wanted offset to the right. */
-data class PlantRequest(val key:String,val footprint:PlantFootprint,val lateral:Float)
+data class PlantRequest(val key:String,val footprint:PlantFootprint,val lateral:Float,
+    /** v1.1: only a floor is chosen, never a table (the Magic Door, the Meadow). */
+    val floorOnly:Boolean=false)
 /** [position] is the plant root position. [surfaceId] is null only for the open-floor-level last resort. */
 data class PlantRest(val position:SurfacePoint,val surfaceId:String?,val table:Boolean)
 
@@ -72,7 +74,9 @@ object FullPlantPlacement {
         return frame.point(COMFORT_FORWARD,request.lateral,bottom-request.footprint.min.y)
     }
 
-    fun choose(surfaces:Collection<DetectedSurface>,frame:PlayerFrame,requests:List<PlantRequest>):Map<String,PlantRest> {
+    /** [occupied] (v1.1): root positions and footprints of objects already standing in the garden; a new spot keeps clear of them. */
+    fun choose(surfaces:Collection<DetectedSurface>,frame:PlayerFrame,requests:List<PlantRequest>,
+        occupied:List<Pair<SurfacePoint,PlantFootprint>> = emptyList()):Map<String,PlantRest> {
         val supports=surfaces.filter { it.vertices.isNotEmpty() && rests(it) }
         if(supports.isEmpty() || !frame.head.finite()) return emptyMap()
         val heights=supports.associateWith(::height)
@@ -87,7 +91,7 @@ object FullPlantPlacement {
         // first placement never chooses them: a floor is a FLOOR plane or a plane near floor level.
         val tables=supports.filter(::table)
         val floors=supports.filter { it !in tables && (it.label.uppercase()=="FLOOR" || heights.getValue(it)-reference<TABLE_MIN_ABOVE_FLOOR) }
-        val placed=mutableListOf<Pair<SurfacePoint,PlantFootprint>>()
+        val placed=occupied.toMutableList()
         fun free(point:SurfacePoint,footprint:PlantFootprint)=placed.none { (other,shape) ->
             point.x+footprint.min.x<other.x+shape.max.x+GAP && other.x+shape.min.x<point.x+footprint.max.x+GAP &&
                 point.z+footprint.min.z<other.z+shape.max.z+GAP && other.z+shape.min.z<point.z+footprint.max.z+GAP }
@@ -130,7 +134,8 @@ object FullPlantPlacement {
             // leaves reach eye level; a tall plant must still stay below the eyes.
             val reachable=tables.filter { if(tall) heights.getValue(it)+request.footprint.size.y<=frame.head.y-TABLE_BELOW_EYE
                 else heights.getValue(it)<=frame.head.y-TABLE_TOP_BELOW_EYE }
-            val rest=(if(tall) search(request,floors,FLOOR_FORWARD) ?: search(request,reachable,TABLE_FORWARD)
+            val rest=(if(request.floorOnly) search(request,floors,FLOOR_FORWARD)
+                else if(tall) search(request,floors,FLOOR_FORWARD) ?: search(request,reachable,TABLE_FORWARD)
                 else search(request,reachable,TABLE_FORWARD) ?: search(request,floors,FLOOR_FORWARD)) ?: floorY?.let { y ->
                 // Last resort: a floor is detected but its mesh has no free spot in front (furniture holes).
                 // Stand at floor level in front of the player instead of floating.
@@ -140,6 +145,18 @@ object FullPlantPlacement {
             placed.add(rest.position to request.footprint); result[request.key]=rest
         }
         return result
+    }
+
+    /**
+     * v1.1: the surfaces a floor-only item may rest on, by the same rule as [choose]: a FLOOR plane, or a plane
+     * near floor level that is not a TABLE. Tables and higher planes are left out.
+     */
+    fun floors(surfaces:Collection<DetectedSurface>):List<DetectedSurface> {
+        val supports=surfaces.filter { it.vertices.isNotEmpty() && rests(it) }
+        if(supports.isEmpty()) return emptyList()
+        val heights=supports.associateWith(::height)
+        val reference=supports.filter { it.label.uppercase()=="FLOOR" }.minOfOrNull { heights.getValue(it) } ?: heights.values.min()
+        return supports.filter { it.label.uppercase()=="FLOOR" || (it.label.uppercase()!="TABLE" && heights.getValue(it)-reference<TABLE_MIN_ABOVE_FLOOR) }
     }
 
     /**

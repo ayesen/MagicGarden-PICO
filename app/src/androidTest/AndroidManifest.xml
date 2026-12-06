@@ -34,10 +34,14 @@
         android:targetPackage="com.ivory.magicgardenspatial" />
     <instrumentation android:name="com.ivory.magicgardenspatial.IvyP0SeedRunner"
         android:targetPackage="com.ivory.magicgardenspatial" />
+    <instrumentation android:name="com.ivory.magicgardenspatial.IvyP0CapacityTwoSeedRunner"
+        android:targetPackage="com.ivory.magicgardenspatial" />
     <instrumentation android:name="com.ivory.magicgardenspatial.IvyPersistenceProfileRunner"
         android:targetPackage="com.ivory.magicgardenspatial" />
     <instrumentation android:name="com.ivory.magicgardenspatial.IvyRestorePerformanceRunner"
         android:targetPackage="com.ivory.magicgardenspatial" />
     <instrumentation android:name="com.ivory.magicgardenspatial.IvyRestorePerformanceSeedRunner"
+        android:targetPackage="com.ivory.magicgardenspatial" />
+    <instrumentation android:name="com.ivory.magicgardenspatial.RoomDimSpikeProfileRunner"
         android:targetPackage="com.ivory.magicgardenspatial" />
 </manifest>

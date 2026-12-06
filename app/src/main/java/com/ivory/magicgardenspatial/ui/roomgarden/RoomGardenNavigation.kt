@@ -1,5 +1,6 @@
 package com.ivory.magicgardenspatial.ui.roomgarden
 
+import com.ivory.magicgardenspatial.domain.text.Str
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.sync.Mutex
@@ -43,10 +44,10 @@ class RoomGardenNavigation {
                 try {
                     mutable.value=when(open()) {
                         RoomGardenOpenResult.Allowed -> RoomGardenNavigationState(RoomGardenPhase.Garden)
-                        RoomGardenOpenResult.NotAllowed -> RoomGardenNavigationState(error="Garden mode is not available right now. Try again.")
+                        RoomGardenOpenResult.NotAllowed -> RoomGardenNavigationState(error=Str.GARDEN_NOT_AVAILABLE.text())
                     }
                 } catch(e: Exception) {
-                    mutable.value=RoomGardenNavigationState(error="Garden could not open. Please try again.")
+                    mutable.value=RoomGardenNavigationState(error=Str.GARDEN_OPEN_FAILED.text())
                 }
                 presentation.request(if(mutable.value.phase==RoomGardenPhase.Garden) VisualSpace.Full else VisualSpace.Shared)
             }
@@ -67,7 +68,7 @@ class RoomGardenNavigation {
                     if(session==0L) {mutable.value=RoomGardenNavigationState();presentation.request(VisualSpace.Shared)}
                 } catch(e: Exception) {
                     if(mutable.value.phase!=RoomGardenPhase.Workspace)
-                        mutable.value=RoomGardenNavigationState(RoomGardenPhase.Garden,"Could not return to Workspace. Please try again.")
+                        mutable.value=RoomGardenNavigationState(RoomGardenPhase.Garden,Str.WORKSPACE_RETURN_FAILED.text())
                     presentation.request(if(mutable.value.phase==RoomGardenPhase.Workspace) VisualSpace.Shared else VisualSpace.Full)
                 }
             }

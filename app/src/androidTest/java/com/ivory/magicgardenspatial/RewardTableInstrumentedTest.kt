@@ -41,17 +41,21 @@ class RewardTableInstrumentedTest {
         assertEquals(0,rewards.state.value.bottle!!.energy)
         assertFalse(charge(rewards,"first"));assertFalse(charge(rewards,"extra"));assertFalse(rewards.accept(session))
         claim(rewards);assertEquals(2,rewards.state.value.ivyCapacity)
+        claim(rewards);assertEquals("The Mushroom Cluster stage follows Magic Ivy and adds no capacity",2,rewards.state.value.ivyCapacity)
         claim(rewards);assertEquals(3,owner(File(dir,"state"),config).state.value.ivyCapacity)
     }
 
+    /** The two Ivy stages of the shipped table; the test appends its own stage after them. */
+    private fun ivyStages(c:PlantRewardConfiguration)=c.stages.filter {it.id in setOf("unlock_magic_ivy","ivy_capacity_plus_one")}
+
     @Test fun nativeReceiptAndQuantityPersistenceIgnoreEditsToClaimedAndPendingDefinitions()=fixture {dir ->
         val bundled=RewardTableCodec().decode(text())
-        val original=PlantRewardConfiguration.fromRewardTable(bundled.stages.drop(1)+PlantRewardStage("seed_bundle",1,
+        val original=PlantRewardConfiguration.fromRewardTable(ivyStages(bundled)+PlantRewardStage("seed_bundle",1,
             listOf(PlantReward.GrantSeeds(PlantTypes.PomodoroPlant,2),PlantReward.GrantSeeds(PlantTypes.ToDoTree,3))))
         val file=File(dir,"state");var rewards=owner(file,original)
         claim(rewards);claim(rewards)
-        val edited=RewardTableCodec().decode(text().replace("\"capacity\": 2","\"capacity\": 4").replace("\"increment\": 1","\"increment\": 2"))
-        val changed=PlantRewardConfiguration.fromRewardTable(edited.stages.drop(1)+original.stages.last())
+        val edited=RewardTableCodec().decode(text().replace("\"capacity\": 2","\"capacity\": 4").replaceFirst("\"increment\": 1","\"increment\": 2")) // the first +1 stage only: all of them would pass the limit of 10
+        val changed=PlantRewardConfiguration.fromRewardTable(ivyStages(edited)+original.stages.last())
         val bytes=file.readBytes();rewards=owner(file,changed)
         assertArrayEquals(bytes,file.readBytes());assertEquals(2,rewards.state.value.ivyCapacity)
         claim(rewards);assertEquals(3,rewards.state.value.ivyCapacity) // Pinned ADD 1, not edited ADD 2.
@@ -81,7 +85,7 @@ class RewardTableInstrumentedTest {
         require(id.matches(Regex("[a-zA-Z0-9-]{1,80}")))
         val file=File(context.cacheDir,"json-restart-$id.bin")
         val original=RewardTableCodec().decode(text())
-        val edited=RewardTableCodec().decode(text().replace("\"capacity\": 2","\"capacity\": 4").replace("\"increment\": 1","\"increment\": 2"))
+        val edited=RewardTableCodec().decode(text().replace("\"capacity\": 2","\"capacity\": 4").replace("\"increment\": 1","\"increment\": 2").replace("\"quantity\": 2","\"quantity\": 5"))
         fun seed() {
             check(!file.exists())
             val o=owner(file,original)
@@ -100,9 +104,12 @@ class RewardTableInstrumentedTest {
         }
         fun complete() {
             verify();val o=owner(file,edited);charge(o,"json-final")
-            assertTrue(o.claimReward("ivy_capacity_plus_one") is PlantRewardClaimResult.Granted)
-            assertEquals(3,owner(file,edited).state.value.ivyCapacity) // Original ADD 1 receipt, not edited ADD 2.
-            assertEquals(PlantRewardClaimResult.AlreadyClaimed,owner(file,edited).claimReward("ivy_capacity_plus_one"))
+            // v1.1 review round 2: the pending offer after Magic Ivy is the Mushroom Cluster gift (capacity +1 moved after it).
+            assertTrue(o.claimReward("gift_mushroom_cluster") is PlantRewardClaimResult.Granted)
+            val after=owner(file,edited).state.value
+            assertEquals(2,after.seedQuantities[com.ivory.magicgardenspatial.domain.progression.PlantTypes.MushroomCluster]) // Original 2 seeds, not edited 5.
+            assertEquals(2,after.ivyCapacity)
+            assertEquals(PlantRewardClaimResult.AlreadyClaimed,owner(file,edited).claimReward("gift_mushroom_cluster"))
             check(file.delete())
         }
         when(phase) {

@@ -12,11 +12,13 @@ import kotlinx.coroutines.ensureActive
 import kotlin.math.abs
 
 internal class MagicTreeInstance(override val id:String,override val root:Entity,
-    private val visual:Entity,val anchors:Map<String,Entity>):SpatialObjectInstance {
+    override val visual:Entity,val anchors:Map<String,Entity>):SpatialObjectInstance {
     override val type=SpatialObjectType.MAGIC_TREE
     override fun visualBounds(relativeTo:Entity?)=visual.getVisualBounds(relativeTo,true,true)
     override fun dragging(active:Boolean) {Log.i(GARDEN_TAG,"MAGIC_TREE_DRAG id=$id active=$active")}
     override fun destroy() {root.destroy()}
+    /** The model's own box in the tree's axes (no panel, no effect). */
+    fun bodyBounds()=visual.getVisualBounds(root,true,false)
     /** Attachment canvases may have empty native visual bounds; include their physical rectangle. */
     fun presentationBox(owner:Entity,width:Float):HudBox {
         val body=visual.getVisualBounds(owner,true,false)
@@ -31,18 +33,52 @@ internal class MagicTreeInstance(override val id:String,override val root:Entity
             PotVector(points.maxOf {it.x},points.maxOf {it.y},points.maxOf {it.z}))
     }
     /** Physical panel center follows the authored anchor; a front clearance avoids body intersection. */
-    fun bindPanel(panel:Entity,scale:Float,visible:Boolean,expanded:Boolean=true) {
+    /** v1.1: [offset] is where the player dragged the panel, from its default place (metres, tree axes). */
+    /**
+     * [toward] (the gardens, 2026-12-04 evening): the level direction from the tree to the player, in the axes of the
+     * tree's parent. The panel then stands on that side of the tree, just beyond the TURNED model's box, so no turn of
+     * the tree can put a branch through it. Null (the Workspace): in front of the model as it was made, as before.
+     */
+    fun bindPanel(panel:Entity,scale:Float,visible:Boolean,expanded:Boolean=true,offset:Vector3=Vector3.ZERO,toward:Vector3?=null) {
         val anchor=checkNotNull(anchors["UI_Anchor"])
         if(panel.getParent()!=anchor) anchor.addChild(panel)
         val anchorAtRoot=anchor.convertPositionTo(Vector3.ZERO,root)
-        val front=visual.getVisualBounds(root,true,false).max.z+0.025f
+        // Headset round: bounds that are empty or not a number never place the panel; it keeps the place it had.
+        val body=visual.getVisualBounds(root,true,false)
+        if(body.isEmpty() || !body.max.y.isFinite() || !body.max.z.isFinite() || kotlin.math.abs(body.max.y)>10f || kotlin.math.abs(body.max.z)>10f) {
+            Log.w("MagicGardenInput","PANEL_BOUNDS_INVALID type=MAGIC_TREE bounds=$body")
+            com.ivory.magicgardenspatial.content.PanelDragDiagnostics.invalidBounds.incrementAndGet()
+            panel.enabled=visible && root.enabled
+            return
+        }
+        val front=body.max.z+0.025f
         val profile=com.ivory.magicgardenspatial.ui.magictree.MagicTreePanels.profile(expanded)
-        val centerY=com.ivory.magicgardenspatial.ui.magictree.MagicTreePanels.centerY(visual.getVisualBounds(root,true,false).max.y,profile)
-        panel.transform().setPosition(Vector3(0f,centerY-anchorAtRoot.y,(front-anchorAtRoot.z).coerceAtLeast(0f)))
+        val centerY=com.ivory.magicgardenspatial.ui.magictree.MagicTreePanels.centerY(body.max.y,profile)
+        // v1.1 rotate bar: the panel keeps its place and direction when the tree is turned (identity when it was not).
+        val counter=root.yawCounter()
+        val side=toward?.let {counter.turn(Vector3(it.x,0f,it.z))}?.takeIf {it.x.isFinite() && it.z.isFinite() && kotlin.math.hypot(it.x,it.z)>0.5f}
+        if(side!=null) {
+            // The player's side in the tree's own axes; the farthest the model's box reaches that way, plus a margin.
+            val n=kotlin.math.hypot(side.x,side.z);val dx=side.x/n;val dz=side.z/n
+            val reach=listOf(body.min.x,body.max.x).maxOf {it*dx}+listOf(body.min.z,body.max.z).maxOf {it*dz}
+            // The panel leans toward the eyes by up to PanelFacing.MAX_PITCH_DEG about its centre: half its height times
+            // the sine of that is how far an edge can come back toward the tree.
+            val lean=profile.heightMeters/2*kotlin.math.sin(Math.toRadians(com.ivory.magicgardenspatial.domain.model.PanelFacing.MAX_PITCH_DEG.toDouble())).toFloat()
+            val out=reach+PANEL_CLEAR_M+lean
+            panel.transform().setPosition(Vector3(dx*out,centerY,dz*out)+counter.turn(offset)-anchorAtRoot).setQuaternion(counter.quat())
+                .setScaleVector(Vector3(scale,scale,scale))
+            panel.enabled=visible && root.enabled
+            return
+        }
+        val local=Vector3(offset.x,centerY-anchorAtRoot.y+offset.y,(front-anchorAtRoot.z).coerceAtLeast(0f)+offset.z)
+        panel.transform().setPosition(counter.turn(anchorAtRoot+local)-anchorAtRoot).setQuaternion(counter.quat())
             .setScaleVector(Vector3(scale,scale,scale))
         panel.enabled=visible && root.enabled
     }
 }
+
+/** How far in front of the turned model's box the Magic Tree's panel stands in the gardens (tree units). */
+internal const val PANEL_CLEAR_M = 0.04f
 
 internal class MagicTreeFactory(private val loader:AssetModelLoader) {
     suspend fun create(id:String,pose:PotTransform,height:Float,parent:Entity,
@@ -87,7 +123,7 @@ internal class MagicTreeFactory(private val loader:AssetModelLoader) {
                 ShapeResource.createBox(Vector3(band.size.x,band.size.y,band.size.z))
                     .offsetByTranslation(Vector3(band.center.x,band.center.y,band.center.z))
             },physicsMaterial=PhysicsMaterialResource()))
-            root.components.set(InteractableComponent())
+            root.components.set(InteractableComponent());com.ivory.magicgardenspatial.content.HoverMark.on(root)
             Log.i(GARDEN_TAG,"MAGIC_TREE_INTERACTION root=${root.id} bands=$bands importedCollidersRemoved=true canopyInteractive=false")
             root.applyTransform(pose)
             Log.i(GARDEN_TAG,"MAGIC_TREE_READY id=$id root=${root.id} height=$height native=$native normalized=$bounds durationMs=${SystemClock.elapsedRealtime()-started}")

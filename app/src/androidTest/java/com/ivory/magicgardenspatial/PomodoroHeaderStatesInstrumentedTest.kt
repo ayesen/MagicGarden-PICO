@@ -147,7 +147,7 @@ class PomodoroHeaderStatesInstrumentedTest {
                 }
                 if(scenario.snapshot.page==PomodoroPage.Selection)
                     assertNull("Root Back must be absent, not disabled",find(fixture()) { it.contentDescription?.toString()=="Back" || it.text?.toString()=="<" })
-                val title=localBounds(label(if(scenario.snapshot.page==PomodoroPage.BreakOptions) "Set your relax timer" else "Pomodoro Potato Plant"))
+                val title=localBounds(label(if(scenario.snapshot.page==PomodoroPage.BreakOptions) "Set your relax timer" else "Pomodoro Plant"))
                 assertTrue("Title must be below the toolbar",title.top>=header.getValue("Collapse").bottom+(8*density).toInt())
                 assertTrue("Page title must be larger than the old 28sp title",title.height()>(28*density).toInt())
                 header["title"]?.let {

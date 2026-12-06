@@ -11,7 +11,10 @@ import java.util.UUID
 open class IsolatedUiProfileRunner : AndroidJUnitRunner() {
     protected open fun profile(context:Context):File {
         val directory=File(context.cacheDir,"ui-qa-clone-${UUID.randomUUID()}").apply {check(mkdir())}
-        context.filesDir.listFiles()?.filter {it.isFile}?.forEach {it.copyTo(File(directory,it.name))}
+        // Only files are copied. The "active developer profile" pointer would name a generation directory the clone
+        // does not have, which makes the whole clone read-only (seen when the live profile is a DEV test profile).
+        // Without the pointer the clone is the protected player, writable, as these tests expect.
+        context.filesDir.listFiles()?.filter {it.isFile && !it.name.startsWith("developer-")}?.forEach {it.copyTo(File(directory,it.name))}
         return directory
     }
     override fun newApplication(cl:ClassLoader,className:String,context:Context):Application {
@@ -20,6 +23,8 @@ open class IsolatedUiProfileRunner : AndroidJUnitRunner() {
         check(directory.name.startsWith("ui-qa-"))
         val isolated=object:ContextWrapper(context) {override fun getFilesDir():File=directory}
         android.util.Log.i("MagicGardenQa","ISOLATED_PROFILE runner=${javaClass.simpleName} files=$directory")
+        // v1.1: tests written for the always-open menu keep its entries on screen; SystemMenuInstrumentedTest turns this off.
+        com.ivory.magicgardenspatial.ui.hud.SystemMenuDiagnostics.pinOpen=true
         return super.newApplication(cl,className,isolated)
     }
 }
@@ -55,11 +60,20 @@ class P0PersistentUiProfileRunner:IsolatedUiProfileRunner() {
 /** Dedicated persistent clone for reset/restart probes. Original files are read only. */
 class DeveloperResetProfileRunner:IsolatedUiProfileRunner() {
     override fun profile(context:Context):File {
-        val directory=File(context.cacheDir,"ui-qa-developer-reset")
+        // v2: the first clone copied the live "active developer profile" pointer without the generation it names
+        // (only files are copied), so every DEV operation in it failed. The clone is the protected player only.
+        val directory=File(context.cacheDir,"ui-qa-developer-reset-v2")
         if(!directory.exists()) {
             check(directory.mkdir())
-            context.filesDir.listFiles()?.filter {it.isFile}?.forEach {it.copyTo(File(directory,it.name))}
+            context.filesDir.listFiles()?.filter {it.isFile && !it.name.startsWith("developer-")}?.forEach {it.copyTo(File(directory,it.name))}
         }
         return directory
+    }
+}
+
+/** v1.1 DEV spike: a private clone whose garden Stage is declared with the "Dim" brightness. Never the live files. */
+class RoomDimSpikeProfileRunner:IsolatedUiProfileRunner() {
+    override fun profile(context:Context):File=super.profile(context).also {
+        File(it,com.ivory.magicgardenspatial.ui.developer.RoomDimSpike.FILE).writeText("Dim")
     }
 }

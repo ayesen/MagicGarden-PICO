@@ -1,5 +1,6 @@
 package com.ivory.magicgardenspatial.ui.roomgarden.components
 
+import com.ivory.magicgardenspatial.domain.text.Str
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -20,9 +21,9 @@ internal fun IvyPlantingToolbar(state:IvyPlantingUiState,ready:Boolean,onEnter:(
     EnchantedPanel(Modifier.fillMaxSize().semantics { contentDescription="Wall planting tools" }) {
         Column(Modifier.fillMaxSize().padding(horizontal=10.dp,vertical=12.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
             Row(horizontalArrangement=Arrangement.spacedBy(12.dp)) {
-                MagicButton("Plant Ivy",onEnter,enabled=ready && plantUnlocked && !state.planting)
-                if(state.editing) MagicButton(if(state.erasing) "Exit Erasing" else "Exit Planting",onExit,style=MagicButtonStyle.Secondary)
-                MagicButton("Erase Ivy",onErase,enabled=ready && !state.erasing,style=MagicButtonStyle.Quiet)
+                MagicButton(Str.PLANT_IVY.text(),onEnter,enabled=ready && plantUnlocked && !state.planting)
+                if(state.editing) MagicButton(if(state.erasing) Str.EXIT_ERASING.text() else Str.EXIT_PLANTING.text(),onExit,style=MagicButtonStyle.Secondary)
+                MagicButton(Str.ERASE_IVY.text(),onErase,enabled=ready && !state.erasing,style=MagicButtonStyle.Quiet)
             }
             // One fixed line: a blocking reason replaces the routine status instead of failing silently.
             val hint=accessHint?.takeIf { state.editing } ?: state.hint

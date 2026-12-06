@@ -12,7 +12,6 @@ import com.ivory.magicgardenspatial.content.GardenInputDiagnostics
 import com.ivory.magicgardenspatial.content.roomgarden.RoomGardenScene
 import com.ivory.magicgardenspatial.domain.model.SpatialObjectType
 import com.ivory.magicgardenspatial.platform.SpatialApplication
-import com.ivory.magicgardenspatial.ui.hud.MainHudDiagnostics
 import com.pico.spatial.core.container.SpaceState
 import com.pico.spatial.core.container.getSelfSpaceState
 import org.junit.Assert.*
@@ -53,7 +52,7 @@ class StartupOverlapSafetyInstrumentedTest {
         await("Early enabled Main Menu") {
             var accepted=false
             inst.runOnMainSync {
-                if(MainHudDiagnostics.native.enabled) action("Enter Garden")?.let {
+                if(MenuProbe.enabled) action("Enter Garden")?.let {
                     val scene=GardenInputDiagnostics.scene?.get()
                     plantsReadyAtFirstClick=listOf(SpatialObjectType.TOMATO_CLOCK,SpatialObjectType.TODO_TREE).all {type->scene?.plantRoot(type)!=null}
                     accepted=it.config[SemanticsActions.OnClick].action?.invoke()==true
@@ -68,13 +67,13 @@ class StartupOverlapSafetyInstrumentedTest {
             var ready=false
             inst.runOnMainSync {
                 val scene=GardenInputDiagnostics.scene?.get()
-                ready=MainHudDiagnostics.native.enabled && listOf(SpatialObjectType.TOMATO_CLOCK,SpatialObjectType.TODO_TREE).all {scene?.plantRoot(it)!=null}
+                ready=MenuProbe.enabled && listOf(SpatialObjectType.TOMATO_CLOCK,SpatialObjectType.TODO_TREE).all {scene?.plantRoot(it)!=null}
             };ready
         }
         click("Enter Garden")
         await("Retry has one Full owner and three plants") {context.getSelfSpaceState()==SpaceState.FULL_SPACE && RoomGardenScene.liveRoots.get()==1 && RoomGardenScene.livePlants.get()==3}
         click("Back to Workspace")
-        await("Retry releases Full ownership") {context.getSelfSpaceState()==SpaceState.SHARED_SPACE && RoomGardenScene.liveRoots.get()==0 && RoomGardenScene.livePlants.get()==0 && MainHudDiagnostics.native.enabled}
+        await("Retry releases Full ownership") {context.getSelfSpaceState()==SpaceState.SHARED_SPACE && RoomGardenScene.liveRoots.get()==0 && RoomGardenScene.livePlants.get()==0 && MenuProbe.enabled}
         android.util.Log.i("MagicGardenQa","STARTUP_OVERLAP_EARLY_EXIT_PASS controllerNotSimulated=true")
     }
 }

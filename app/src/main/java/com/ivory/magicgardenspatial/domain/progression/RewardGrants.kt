@@ -48,6 +48,6 @@ internal data class RewardGrants(val plants: Set<PlantTypeId>,val features: Set<
 }
 
 object RewardRegistry {
-    val plants: Set<PlantTypeId> = java.util.Collections.unmodifiableSet(setOf(PlantTypes.ToDoTree,PlantTypes.PomodoroPlant,PlantTypes.MagicIvy))
+    val plants: Set<PlantTypeId> = java.util.Collections.unmodifiableSet(setOf(PlantTypes.ToDoTree,PlantTypes.PomodoroPlant,PlantTypes.MagicIvy,PlantTypes.MushroomCluster,PlantTypes.MoonbellLantern))
     val features: Set<FeatureId> = java.util.Collections.unmodifiableSet(setOf(ProgressionFeatures.Inventory,ProgressionFeatures.PlantCollection))
 }

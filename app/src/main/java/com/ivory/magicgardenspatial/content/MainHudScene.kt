@@ -162,6 +162,23 @@ internal class MainHudScene(private val save: (PotTransform) -> Unit,private val
         diagnose("placed")
     }
 
+    /** v1.1 "Reset layout": the menu returns to the default place for the Workspace as it is now, saved like a drag. */
+    fun resetPlacement(initialReference: PotVector, obstacles: () -> List<HudBox>): Boolean {
+        if(modeLease?.registered==false || !placed) return false
+        val owner = root ?: return false
+        val half = halfExtent() ?: return false
+        release()
+        // The menu itself is not an obstacle for its own default place.
+        val host=panel; val shown=host?.enabled==true
+        host?.enabled=false; grabRegion?.enabled=false
+        val position=try { MainHudPlacement.initial(initialReference,half,obstacles()) } finally { host?.enabled=shown; grabRegion?.enabled=shown }
+        if(position==null) { Log.w(GARDEN_TAG,"HUD_RESET_NO_FIT half=$half"); return false }
+        owner.applyTransform(PotTransform(position)); save(PotTransform(position))
+        syncAttachment(panel,expectedScale)
+        Log.i(GARDEN_TAG,"HUD_RESET position=$position")
+        return true
+    }
+
     fun isHit(hit: Entity?): Boolean {
         if (!placed || !presented || modeLease?.visible==false) return false
         var node = hit

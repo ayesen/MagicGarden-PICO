@@ -62,7 +62,7 @@ class PolishQuickWinsInstrumentedTest {
             SystemClock.sleep(4000) // Includes the bounded head-height sample.
             capture("Full", "F01-default")
             out.put("ivyIdle", ivy())
-            val plantable = tryClick("Plant Ivy", timeout = 8_000)
+            val plantable = tryClick("Inventory", timeout = 8_000) && tryClick("Draw", timeout = 8_000) // v1.1: via the Inventory
             out.put("plantIvyClickable", plantable)
             if (plantable) {
                 SystemClock.sleep(IvyPlayerHint.WALL_GRACE_MS + 1500)
@@ -70,6 +70,10 @@ class PolishQuickWinsInstrumentedTest {
                 tryClick("Exit Planting", timeout = 10_000)
             } else { SystemClock.sleep(500); capture("Full", "F02-plant-locked") }
             // DEV-only display preview of each blocking hint (no Ivy state is changed).
+            // v1.1: the bar shows them only when it is shown (Inventory unlocked, or strokes exist).
+            SystemClock.sleep(1500) // the bar leaves with the mode on the next composition; sample it at rest
+            val barShown = main { com.ivory.magicgardenspatial.ui.inventory.GardenDecorDiagnostics.toolsShown } // review round 2: the tool bar exists only inside a mode
+            out.put("barShown", barShown)
             val shown = JSONObject()
             for (hint in IvyPlayerHint.values()) {
                 main { RoomIvySession.hintPreview = hint }
@@ -80,7 +84,7 @@ class PolishQuickWinsInstrumentedTest {
             }
             main { RoomIvySession.hintPreview = null }
             out.put("hintsShownInToolbar", shown)
-            for (name in shown.keys()) if (!shown.getBoolean(name)) errors.put("hint $name not composed in the toolbar")
+            if (barShown) for (name in shown.keys()) if (!shown.getBoolean(name)) errors.put("hint $name not composed in the toolbar")
             await("hint cleared", 10_000) { main { RoomIvySession.current?.state?.value?.hint == null } }
             click("Back to Workspace")
             await("Back in Shared", 120_000) { main { RoomGardenScene.liveRoots.get() == 0 } }

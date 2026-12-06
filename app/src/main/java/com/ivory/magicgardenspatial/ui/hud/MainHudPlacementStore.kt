@@ -1,5 +1,6 @@
 package com.ivory.magicgardenspatial.ui.hud
 
+import com.ivory.magicgardenspatial.domain.text.Str
 import com.ivory.magicgardenspatial.data.repository.LayoutRepository
 import com.ivory.magicgardenspatial.domain.model.*
 import kotlinx.coroutines.*
@@ -28,7 +29,7 @@ class MainHudPlacementStore(private val repository: LayoutRepository,
         } catch (e: CancellationException) { throw e }
         catch (e: Exception) {
             mutable.value = MainHudPlacementState(loaded = true, writable = false,
-                error = "HUD placement could not load; saved file preserved.")
+                error = Str.MENU_POSITION_LOAD_FAILED.text())
         }
     }
 
@@ -38,7 +39,7 @@ class MainHudPlacementStore(private val repository: LayoutRepository,
             withContext(NonCancellable + io) { repository.save(listOf(FlowerpotData(recordId, transform))) }
             mutable.value = mutable.value.copy(transform = transform, error = null)
         } catch (e: CancellationException) { throw e }
-        catch (e: Exception) { mutable.value = mutable.value.copy(error = "HUD position could not save.") }
+        catch (e: Exception) { mutable.value = mutable.value.copy(error = Str.MENU_POSITION_SAVE_FAILED.text()) }
     }
 
     fun enqueue(transform: PotTransform) {

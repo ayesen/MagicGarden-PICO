@@ -1,5 +1,6 @@
 package com.ivory.magicgardenspatial.ui.todo
 
+import com.ivory.magicgardenspatial.domain.text.Str
 import com.ivory.magicgardenspatial.domain.todo.*
 import kotlinx.coroutines.flow.*
 
@@ -12,7 +13,7 @@ object TodoList {
     const val LINGER_MS = 900L
     const val FADE_MS = 350
     fun visible(tasks: List<TodoTask>, lingering: Set<String>): List<TodoTask> = tasks.filter { !it.completed || it.id in lingering }
-    fun leftLabel(open: Int): String = if (open == 1) "1 task left" else "$open tasks left"
+    fun leftLabel(open: Int): String = if (open == 1) Str.TODO_TASK_LEFT_ONE.text() else Str.TODO_TASKS_LEFT_MANY.text(open)
 }
 
 data class TodoEditorState(val draft: String = "", val editingId: String? = null,
@@ -39,6 +40,7 @@ class TodoPanelController(val store: TodoTaskStore) {
     suspend fun toggle(id: String) {
         command { store.toggleCompletion(id) }
         if(store.state.value.tasks.firstOrNull { it.id==id }?.completed!=true) return
+        com.ivory.magicgardenspatial.domain.audio.GardenAudio.cues.taskCompleted()
         lingeringIds.update { it+id }
         try { kotlinx.coroutines.delay(TodoList.LINGER_MS) } finally { lingeringIds.update { it-id } }
     }
@@ -57,10 +59,15 @@ class TodoPanelController(val store: TodoTaskStore) {
             val result=operation()
             mutable.value=when(result) {
                 is TaskResult.Success -> if(clearDraft) TodoEditorState() else mutable.value.copy(error=null,confirmRecovery=false)
-                TaskResult.MissingId -> mutable.value.copy(error="This task no longer exists. Cancel editing or refresh.")
-                TaskResult.NotReady -> mutable.value.copy(error="Tasks are not ready. Retry or restore the backup.")
-                is TaskResult.InvalidInput -> mutable.value.copy(error=result.message)
-                is TaskResult.StorageError -> mutable.value.copy(error="Could not save tasks. Your draft is kept. Retry.")
+                TaskResult.MissingId -> mutable.value.copy(error=Str.TODO_ERROR_MISSING.text())
+                TaskResult.NotReady -> mutable.value.copy(error=Str.TODO_ERROR_NOT_READY.text())
+                // The two rules a player can break have their own text; any other detail is shown as it is.
+                is TaskResult.InvalidInput -> mutable.value.copy(error=when(result.message) {
+                    Str.TODO_ERROR_TITLE.en -> Str.TODO_ERROR_TITLE.text()
+                    Str.TODO_ERROR_TOO_MANY.en -> Str.TODO_ERROR_TOO_MANY.text()
+                    else -> result.message
+                })
+                is TaskResult.StorageError -> mutable.value.copy(error=Str.TODO_ERROR_SAVE.text())
             }
         } finally { mutable.value=mutable.value.copy(busy=false) }
     }

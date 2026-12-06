@@ -12,10 +12,68 @@
       ]
     },
     {
+      "id": "gift_mushroom_cluster",
+      "requiredWork": 3,
+      "rewards": [
+        { "type": "unlock_plant", "plantId": "mushroom_cluster" },
+        { "type": "grant_seed", "plantId": "mushroom_cluster", "quantity": 2 }
+      ]
+    },
+    {
       "id": "ivy_capacity_plus_one",
-      "requiredWork": 2,
+      "requiredWork": 3,
       "rewards": [
         { "type": "add_ivy_capacity", "increment": 1 }
+      ]
+    },
+    {
+      "id": "gift_moonbell_lantern",
+      "requiredWork": 4,
+      "rewards": [
+        { "type": "unlock_plant", "plantId": "moonbell_lantern" },
+        { "type": "grant_seed", "plantId": "moonbell_lantern", "quantity": 1 }
+      ]
+    },
+    {
+      "id": "ivy_capacity_plus_one_2",
+      "requiredWork": 4,
+      "rewards": [
+        { "type": "add_ivy_capacity", "increment": 1 }
+      ]
+    },
+    {
+      "id": "gift_moonbell_lantern_2",
+      "requiredWork": 4,
+      "rewards": [
+        { "type": "grant_seed", "plantId": "moonbell_lantern", "quantity": 1 }
+      ]
+    },
+    {
+      "id": "ivy_capacity_plus_one_3",
+      "requiredWork": 5,
+      "rewards": [
+        { "type": "add_ivy_capacity", "increment": 1 }
+      ]
+    },
+    {
+      "id": "gift_moonbell_lantern_3",
+      "requiredWork": 5,
+      "rewards": [
+        { "type": "grant_seed", "plantId": "moonbell_lantern", "quantity": 1 }
+      ]
+    },
+    {
+      "id": "ivy_capacity_plus_one_4",
+      "requiredWork": 5,
+      "rewards": [
+        { "type": "add_ivy_capacity", "increment": 1 }
+      ]
+    },
+    {
+      "id": "gift_moonbell_lantern_4",
+      "requiredWork": 5,
+      "rewards": [
+        { "type": "grant_seed", "plantId": "moonbell_lantern", "quantity": 1 }
       ]
     }
   ]

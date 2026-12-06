@@ -126,6 +126,15 @@ class IvyPersistenceInstrumentedTest {
     @Test fun p0RestartProbe()=runBlocking {
         check(app.filesDir.name.startsWith("ui-qa-ivy-persistence-p0-"))
         val phase=InstrumentationRegistry.getArguments().getString("ivyPhase")!!.toInt()
+        if(phase==1) {
+            // The probe owns its precondition (capacity exactly 2) instead of reading it from the live profile.
+            var serial=0
+            while(app.productivityRewards.state.value.ivyCapacity<2) {
+                val stage=checkNotNull(app.productivityRewards.state.value.currentStage)
+                repeat(stage.requiredEnergy) {app.productivityRewards.accept(com.ivory.magicgardenspatial.domain.bottle.ProductivityRewardEvent.TaskCompleted("p0-probe-${serial++}"))}
+                assertTrue(app.productivityRewards.claimReward(stage.id) is com.ivory.magicgardenspatial.domain.progression.PlantRewardClaimResult.Granted)
+            }
+        }
         openFullForProbe()
         val store=app.developerProfiles.services.value.ivy
         val reward=app.productivityRewards.state.value

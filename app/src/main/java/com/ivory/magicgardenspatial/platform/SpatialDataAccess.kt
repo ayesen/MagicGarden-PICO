@@ -1,5 +1,6 @@
 package com.ivory.magicgardenspatial.platform
 
+import com.ivory.magicgardenspatial.domain.text.Str
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
@@ -16,7 +17,7 @@ object SpatialDataAccess {
     const val REQUEST_CODE=6208
     /** The automatic request on Full Space entry is made once per app start. */
     val asked=java.util.concurrent.atomic.AtomicBoolean(false)
-    const val HINT="Allow spatial data access in Settings to plant Ivy."
+    val HINT:String get()=Str.SPATIAL_ACCESS_HINT.text()
     fun granted(context:Context)=try { context.checkSelfPermission(PERMISSION)==PackageManager.PERMISSION_GRANTED }
         catch(e:Exception) { Log.w("MagicGardenRoom","SPATIAL_ACCESS_CHECK_FAILED",e);false }
     private fun activity(context:Context):Activity? {

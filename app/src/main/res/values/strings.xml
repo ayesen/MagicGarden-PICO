@@ -1,3 +1,235 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- English. Keys and texts mirror domain/text/Str.kt (checked by StrResourcesTest). -->
 <resources>
+    <!-- App and system menu -->
     <string name="app_name">Magic Garden</string>
+    <string name="enter_garden">Enter Garden</string>
+    <string name="back_to_workspace">Back to Workspace</string>
+    <string name="sound_on">Sound: On</string>
+    <string name="sound_off">Sound: Off</string>
+    <string name="music_on">Music: On</string>
+    <string name="music_off">Music: Off</string>
+    <string name="room_meadow_on">Room meadow: On</string>
+    <string name="room_meadow_off">Room meadow: Off</string>
+    <string name="reset_layout">Reset layout</string>
+    <string name="language_system">Language: System</string>
+    <string name="language_english">Language: English</string>
+    <string name="language_chinese">Language: 中文</string>
+    <string name="immersive_garden">Immersive Garden</string>
+    <string name="room_garden">Room Garden</string>
+    <string name="settings">Settings</string>
+    <string name="magic_door">Magic Door</string>
+    <string name="meadow">Meadow</string>
+    <string name="door_enter">Enter</string>
+    <string name="door_back">Back to room</string>
+    <string name="door_line">A door to your Immersive Garden. It stands on the floor.</string>
+    <string name="meadow_line">Grows as you finish tasks and focus sessions.</string>
+    <string name="items_left">%1$d to place</string>
+    <string name="opening_garden">Opening the garden…</string>
+    <string name="growing_garden">Growing your garden…</string>
+    <string name="loading_garden">Loading garden…</string>
+    <string name="garden_not_available">Garden mode is not available right now. Try again.</string>
+    <string name="garden_open_failed">Garden could not open. Please try again.</string>
+    <string name="workspace_return_failed">Could not return to Workspace. Please try again.</string>
+    <string name="magic_tree_load_failed">Magic Tree could not load; saved placement preserved.</string>
+    <string name="plants_load_failed">Plants could not load. Return to Workspace and enter again to retry.</string>
+    <string name="garden_load_failed">Could not load garden. Saved data was preserved.</string>
+    <string name="room_layout_load_failed">Room layout could not load. Its file was preserved. Return to Workspace and inspect the save.</string>
+    <string name="room_position_save_failed">Room position could not save. Release the plant again to retry.</string>
+    <string name="menu_position_load_failed">HUD placement could not load; saved file preserved.</string>
+    <string name="menu_position_save_failed">HUD position could not save.</string>
+    <string name="tree_layout_load_failed">Tree layout could not load; saved data preserved.</string>
+    <string name="clock_layout_load_failed">Clock layout could not load; flowerpots are still available.</string>
+    <string name="pomodoro_load_failed">Pomodoro Plant could not load.</string>
+    <string name="todo_tree_load_failed">To-Do Tree could not load.</string>
+    <string name="no_room_pomodoro">No room for the Pomodoro Plant. Move a pot and restart.</string>
+    <string name="no_room_todo">No room for the To-Do Tree. Move a pot to make space.</string>
+    <string name="loading_pomodoro">Loading Pomodoro Plant…</string>
+    <string name="spatial_access_hint">Allow spatial data access in Settings to plant Ivy.</string>
+
+    <!-- Names -->
+    <string name="magic_tree">Magic Tree</string>
+    <string name="todo_tree">To-Do Tree</string>
+    <string name="pomodoro_plant">Pomodoro Plant</string>
+    <string name="magic_ivy">Magic Ivy</string>
+    <string name="grass_patch">Flower Patch</string>
+    <string name="mushroom_cluster">Mushroom Cluster</string>
+    <string name="moonbell_lantern">Moonbell Lantern</string>
+    <string name="inventory">Inventory</string>
+
+    <!-- Common buttons -->
+    <string name="close">Close</string>
+    <string name="cancel">Cancel</string>
+    <string name="confirm">Confirm</string>
+    <string name="done">Done</string>
+    <string name="retry">Retry</string>
+    <string name="try_again">Try again</string>
+    <string name="saving">Saving…</string>
+
+    <!-- Magic Tree panel -->
+    <string name="magic_tree_role">Your finished work grows seeds.</string>
+    <string name="tree_nourishment">Tree Nourishment</string>
+    <string name="status_seed_ready">Seed Ready</string>
+    <string name="status_progress_unavailable">Progress unavailable</string>
+    <string name="status_unavailable">Unavailable</string>
+    <string name="status_claiming">Claiming…</string>
+    <string name="status_all_claimed">All Rewards Claimed</string>
+    <string name="status_nourishing">Nourishing</string>
+    <string name="progress_complete">Complete</string>
+    <string name="next_seed">Next seed: %1$s</string>
+    <string name="claim_seed">Claim Seed</string>
+    <string name="guide_caption">Guide</string>
+    <string name="more_magic_ivy">More Magic Ivy</string>
+    <string name="a_surprise">A surprise</string>
+    <string name="gift_save_failed">The gift could not be saved. Try again.</string>
+
+    <!-- To-Do Tree panel -->
+    <string name="todo_left_short">%1$d left</string>
+    <string name="todo_task_left_one">1 task left</string>
+    <string name="todo_tasks_left_many">%1$d tasks left</string>
+    <string name="todo_collapse">Collapse</string>
+    <string name="todo_loading">Loading your tasks…</string>
+    <string name="todo_load_failed">Tasks could not load. Saved files are preserved.</string>
+    <string name="todo_needs_recovery">The saved list needs recovery. The backup may be one revision older. The damaged file will be kept.</string>
+    <string name="todo_confirm_restore">Confirm restore</string>
+    <string name="todo_restore_backup">Restore backup</string>
+    <string name="todo_add_placeholder">Add a task</string>
+    <string name="todo_edit_placeholder">Edit task title</string>
+    <string name="todo_add">Add task</string>
+    <string name="todo_save_title">Save title</string>
+    <string name="todo_empty_prompt">A little space for what matters. Try one:</string>
+    <string name="todo_edit">Edit</string>
+    <string name="todo_delete">Delete</string>
+    <string name="todo_role">Finished tasks nourish the Magic Tree.</string>
+    <string name="todo_error_missing">This task no longer exists. Cancel editing or refresh.</string>
+    <string name="todo_error_not_ready">Tasks are not ready. Retry or restore the backup.</string>
+    <string name="todo_error_save">Could not save tasks. Your draft is kept. Retry.</string>
+    <string name="todo_error_title">Title must contain 1–200 nonblank characters</string>
+    <string name="todo_error_too_many">Too many tasks</string>
+    <string name="suggest_water">Drink a glass of water</string>
+    <string name="suggest_stretch">Stretch for one minute</string>
+    <string name="suggest_tidy">Tidy one thing on my desk</string>
+
+    <!-- Pomodoro Plant panel -->
+    <string name="pomodoro_relax_title">Set your relax timer</string>
+    <string name="pomodoro_5_min">5 Min</string>
+    <string name="pomodoro_15_min">15 Min</string>
+    <string name="pomodoro_focus">Focus</string>
+    <string name="pomodoro_rest">Rest</string>
+    <string name="timer_loading">Loading timer</string>
+    <string name="pomodoro_role">Finished sessions nourish the Magic Tree.</string>
+    <string name="start">Start</string>
+    <string name="stop">Stop</string>
+    <string name="timer_complete">Complete</string>
+    <string name="ready_to_rest">Ready to Rest</string>
+    <string name="ready_to_focus">Ready to Focus</string>
+    <string name="resting">Resting</string>
+    <string name="focusing">Focusing</string>
+    <string name="rest_interrupted">Rest interrupted - ready to continue</string>
+    <string name="focus_interrupted">Focus interrupted - ready to continue</string>
+    <string name="interrupted_rest">Interrupted Rest</string>
+    <string name="interrupted_focus">Interrupted Focus</string>
+    <string name="rest_complete">Rest complete</string>
+    <string name="focus_complete">Focus complete</string>
+    <string name="timer_action_failed">Timer action failed. Reopen to retry.</string>
+
+    <!-- Inventory -->
+    <string name="draw">Draw</string>
+    <string name="erase">Erase</string>
+    <string name="place">Place</string>
+    <string name="take_back">Take back</string>
+    <string name="place_here">Place here</string>
+    <string name="ivy_line">Draw living ivy on your walls.</string>
+    <string name="locked_name">A sleeping seed</string>
+    <string name="empty_name">Nothing here yet</string>
+    <string name="locked_line">Keep nourishing the Magic Tree.</string>
+    <string name="inventory_blocked">Your decorations could not be read. Nothing was changed.</string>
+    <string name="idle_hint">Your seeds and garden tools.</string>
+    <string name="busy_hint">One moment.</string>
+    <string name="item_hint">Tap the slot to place one. Tap an item in the garden to move or turn it.</string>
+    <string name="item_none_left">All placed. Tap an item in the garden to move, turn or take it back.</string>
+    <string name="full_badge">Full</string>
+    <string name="item_full">The garden is full of these. Take one back to place another.</string>
+    <string name="save_failed">That could not be saved. Try again.</string>
+    <string name="no_wall">Face a wall to hang this.</string>
+    <string name="no_wall_access">Allow room access to hang this on a wall.</string>
+    <string name="mushroom_line">A little ring of storybook mushrooms.</string>
+    <string name="grass_line">A little patch of magic flowers for floors and tables.</string>
+    <string name="lantern_line">A glowing bell flower that hangs on a wall.</string>
+    <string name="ivy_locked">Locked</string>
+    <string name="ivy_placed_count">%1$d / %2$d placed</string>
+    <string name="seed_one">1 seed</string>
+    <string name="seeds_many">%1$d seeds</string>
+    <string name="patch_one">1 patch</string>
+    <string name="patches_many">%1$d patches</string>
+    <string name="no_patches">No patches</string>
+    <string name="no_seeds">No seeds</string>
+    <string name="placed_one">Placed</string>
+    <string name="placed_all">All %1$d placed</string>
+    <string name="count_with_placed">%1$s, %2$d placed</string>
+
+    <!-- Magic Ivy tools and hints -->
+    <string name="plant_ivy">Plant Ivy</string>
+    <string name="exit_erasing">Exit Erasing</string>
+    <string name="exit_planting">Exit Planting</string>
+    <string name="erase_ivy">Erase Ivy</string>
+    <string name="ivy_hint_locked">Ivy is locked. Claim its seed at the Magic Tree first.</string>
+    <string name="ivy_hint_denied">Room scanning is not allowed. Allow it in Settings, then re-enter.</string>
+    <string name="ivy_hint_unavailable">Wall tracking is unavailable. Complete room setup, then re-enter.</string>
+    <string name="ivy_hint_starting">Still looking for your room. Complete room setup if this stays.</string>
+    <string name="ivy_hint_no_wall">No wall detected. Please complete room setup, then try again.</string>
+    <string name="ivy_hint_no_controller">No controller available. Use a controller to draw Ivy.</string>
+
+    <!-- Reward popup -->
+    <string name="reward_title">You received</string>
+    <string name="ivy_capacity_plus">Ivy capacity +%1$d</string>
+    <string name="more_ivy_capacity">More Ivy capacity</string>
+    <string name="name_times">%1$s x%2$d</string>
+    <string name="reward_line_todo">Turn your tasks into growth.</string>
+    <string name="reward_line_pomodoro">Time your focus and your rest.</string>
+    <string name="reward_line_capacity">Your garden can hold more ivy.</string>
+    <string name="reward_line_mushroom">Storybook mushrooms. Find them in your Inventory.</string>
+    <string name="reward_line_lantern">A glowing bell for a wall. Find it in your Inventory.</string>
+    <string name="grass_bonus_one">+1 Flower Patch</string>
+    <string name="grass_bonus_many">+%1$d Flower Patches</string>
+
+    <!-- Guide -->
+    <string name="guide_welcome_title">Welcome to Magic Garden!</string>
+    <string name="guide_welcome_1">A mysterious magic has found its way to you.</string>
+    <string name="guide_welcome_2">This enchanted tree can turn your everyday accomplishments into wonderful new life.</string>
+    <string name="guide_welcome_3">Nurture it with your achievements, and watch your very own magical garden grow.</string>
+    <string name="guide_skip_title">Skip the tour?</string>
+    <string name="guide_skip_body">You can still earn every seed.</string>
+    <string name="guide_begin">Begin</string>
+    <string name="guide_next">Next</string>
+    <string name="guide_got_it">Got it</string>
+    <string name="guide_skip">Skip</string>
+    <string name="guide_keep_going">Keep going</string>
+    <string name="guide_skip_tour">Skip tour</string>
+    <string name="guide_gift_title">A gift to begin</string>
+    <string name="guide_gift_body">The tree has grown a seed for you. Press Claim Seed to receive it.</string>
+    <string name="guide_meet_todo_title">You grew a To-Do Tree</string>
+    <string name="guide_meet_todo_body">It holds your tasks. Select the tree to open it.</string>
+    <string name="guide_add_task_title">Add one small task</string>
+    <string name="guide_add_task_body">Pick something you can finish right now.</string>
+    <string name="guide_complete_title">Now do it</string>
+    <string name="guide_complete_body">When it\'s done, tick the box. Finished tasks feed the Magic Tree.</string>
+    <string name="guide_one_more_task">Add one more small task and finish it.</string>
+    <string name="guide_claim_title">A seed is ready!</string>
+    <string name="guide_claim_body">The ring is full. Press Claim Seed to receive it.</string>
+    <string name="guide_meet_pomodoro_title">You grew a Pomodoro Plant</string>
+    <string name="guide_meet_pomodoro_body">Select it to time your focus and rest. Finished sessions feed the Magic Tree too.</string>
+    <string name="guide_next_title">Keep growing</string>
+    <string name="guide_next_body">Two more tasks or sessions grow the next seed: Magic Ivy.</string>
+    <string name="guide_next_body_room">Two more tasks or sessions grow the next seed: Magic Ivy. Your trees also live in your room.</string>
+    <string name="guide_next_body_workspace">Two more tasks or sessions grow the next seed: Magic Ivy. Your trees also live in your workspace.</string>
+    <string name="guide_ivy_title">Magic Ivy is yours</string>
+    <string name="guide_inventory_title">Your Inventory</string>
+    <string name="guide_inventory_body_1">Open the Inventory from the star button to arrange your plants.</string>
+    <string name="guide_inventory_body_2">There\'s a Magic Door too — place it and step into your Immersive Garden.</string>
+    <string name="guide_ivy_body_workspace">Draw magic vines on your walls. Tap the star button, choose Enter Garden and allow spatial access when asked.</string>
+    <string name="guide_ivy_body_garden">Draw magic vines in your garden. Tap the star button, open Inventory and choose Draw.</string>
+    <string name="guide_todo_hint_add">Tap a suggestion, then Add task.</string>
+    <string name="guide_todo_hint_tick">Tick the box when it\'s done.</string>
+    <string name="guide_todo_charm">Select me</string>
 </resources>

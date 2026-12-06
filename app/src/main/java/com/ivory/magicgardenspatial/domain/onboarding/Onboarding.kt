@@ -43,7 +43,8 @@ data class OnboardingFlags(
  * a task, which read as two competing instructions; the garden is introduced after the task step
  * (WhatsNext, DrawIvy). `otherSpaceSeen` is still recorded and only shortens the WhatsNext copy.
  */
-enum class OnboardingStep { Welcome, GiftSeed, MeetTodo, AddTask, CompleteTask, Claim, MeetPomodoro, WhatsNext, DrawIvy, Done }
+/** [MeetInventory] (2026-12-05) is not a step of [OnboardingProjection]: the room garden shows it once, from its own flags (see `InventoryGuide`). */
+enum class OnboardingStep { Welcome, GiftSeed, MeetTodo, AddTask, CompleteTask, Claim, MeetPomodoro, WhatsNext, DrawIvy, MeetInventory, Done }
 
 /** Snapshot of the authoritative state the guide reads. It never writes any of it. */
 data class OnboardingFacts(

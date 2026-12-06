@@ -56,7 +56,7 @@ internal class FlowerpotFactory : FlowerpotVisualFactory {
             root.addChild(ModelEntity(soil,soilMaterial).apply {
                 setName("Soil"); transform().setPosition(Vector3(0f,0.103f,0f))
             })
-            root.components.set(InteractableComponent())
+            root.components.set(InteractableComponent());com.ivory.magicgardenspatial.content.HoverMark.on(root)
             root.components.set(CollisionComponent(
                 collisionShape=listOf(ShapeResource.createBox(Vector3(0.22f,0.22f,0.22f))),
                 physicsMaterial=PhysicsMaterialResource(),

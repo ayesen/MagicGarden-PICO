@@ -55,7 +55,7 @@ class IvySceneDiagnosticInstrumentedTest {
             }
             // Wait for the initial batch of real plane callbacks before counting.
             SystemClock.sleep(5000)
-            click("Plant Ivy"); SystemClock.sleep(1800)
+            InventoryRoute.via("Plant Ivy").forEach { click(it) }; SystemClock.sleep(1800)
             inst.runOnMainSync {
                 val session=RoomIvySession.current!!
                 var front=0; var back=0; var cpuFront=0; var cpuBack=0; var viewerCpu=0; var viewerNative=0

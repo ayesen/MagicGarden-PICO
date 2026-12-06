@@ -11,7 +11,9 @@ import com.pico.spatial.ui.geometry.Offset3D
 
 /** Title-only native target. Owns its collider, never the SDK attachment or another plant. */
 internal class RoomPanelGrab(private val name:String,private val width:Float,private val titleY:Float,
-    private val titleHeight:Float,private val save:(PotTransform)->Unit) {
+    private val titleHeight:Float,private val save:(PotTransform)->Unit,
+    /** v1.1: the target's centre, left (-) or right (+) of the panel centre, so it leaves room for a button in the title line. */
+    private val titleX:Float=0f) {
     private var target:Entity?=null
     private var panel:Entity?=null
     private var scene:RoomGardenScene?=null
@@ -40,7 +42,7 @@ internal class RoomPanelGrab(private val name:String,private val width:Float,pri
     }
     private fun follow() {
         val p=panel?.transform()?.position ?: return
-        target?.transform()?.setPosition(p+Vector3(0f,titleY,.008f))
+        target?.transform()?.setPosition(p+Vector3(titleX,titleY,.008f))
     }
     fun isHit(hit:Entity?)=scene?.presented()==true && hit!=null && hit==target && target?.enabled==true
     fun start(hit:Entity?) {dragging=isHit(hit);Log.i("MagicGardenInput","ROOM_UI_DRAG_START name=$name accepted=$dragging")}
@@ -57,6 +59,14 @@ internal class RoomPanelGrab(private val name:String,private val width:Float,pri
         dragging=false
         panel?.transform()?.position?.let {save(PotTransform(PotVector(it.x,it.y,it.z)))}
         Log.i("MagicGardenInput","ROOM_UI_DRAG_END name=$name")
+    }
+    /** v1.1 "Reset layout": back to [position] (the default place), saved like a drag. */
+    fun reset(position:Vector3) {
+        release()
+        val host=panel ?: return
+        host.transform().setPosition(position);follow()
+        save(PotTransform(PotVector(position.x,position.y,position.z)))
+        Log.i("MagicGardenInput","ROOM_UI_RESET name=$name position=$position")
     }
     fun close() {release();target?.destroy();target=null;panel=null;scene=null;placed=false}
 }

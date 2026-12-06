@@ -73,7 +73,8 @@ class SurfacePlacementController {
         val p=plant.transform.position
         // MVP B2: the support plane below the released plant, at any height; the pot may overhang an edge.
         val (hit,rootY)=FullPlantPlacement.below(supports,SurfacePoint(p.x,p.y,p.z),footprint) ?: return null
-        return (SurfaceGeometry.aligned(hit,footprint,plant.transform.scale,plantRest=true)
+        // 2026-12-05: the plant keeps the turn the player gave it (the aligned pose is upright with no turn of its own).
+        return (SurfaceGeometry.aligned(hit,footprint,plant.transform.scale,plantRest=true)?.copy(rotation=plant.transform.rotation)
             ?: plant.transform.copy(position=PotVector(p.x,rootY,p.z))).takeIf { pose ->
             runCatching { LayoutValidation.validate(listOf(FlowerpotData(plant.id,pose))) }.isSuccess
         }?.let { SurfacePlacementCommit(plant.copy(transform=it),hit.surface.id) }

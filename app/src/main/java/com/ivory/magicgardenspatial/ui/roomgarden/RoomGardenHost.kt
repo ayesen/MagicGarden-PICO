@@ -24,7 +24,9 @@ internal fun RoomGardenHost() {
     val placements=app.plantPlacements(services)
     val navigator=LocalSpatialNavigator.current
     val scope=rememberCoroutineScope()
-    val exitGarden:()->Unit={scope.launch {placements.room.flush();exitRoomGarden(navigation,navigator)};Unit}
+    // v1.1: null = back to the Workspace; not null = switch to that garden (true = the Immersive Garden).
+    val leaveGarden:(Boolean?)->Unit={switchTo -> scope.launch {placements.flushRoom();exitRoomGarden(navigation,navigator,switchTo)};Unit}
+    val exitGarden:()->Unit={leaveGarden(null)}
     // Headset QA P0-1: the Stage is a second system task of this app. Left open after Home, the system app
     // menu showed two "Magic Garden" entries (workspace window and an idle Stage). Leaving the app from the
     // garden therefore returns it to the workspace, so only the main window remains. A system dialog only
@@ -46,5 +48,5 @@ internal fun RoomGardenHost() {
         lifecycle?.addObserver(observer)
         onDispose { lifecycle?.removeObserver(observer) }
     }
-    key(placements.directory.canonicalPath) {RoomGardenScreen(placements,exitGarden)}
+    key(placements.directory.canonicalPath) {RoomGardenScreen(placements,leaveGarden)}
 }

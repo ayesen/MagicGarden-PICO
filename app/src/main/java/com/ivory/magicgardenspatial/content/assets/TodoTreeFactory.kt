@@ -18,7 +18,7 @@ internal class TodoTreeInstance(
     override val id: String,
     override val root: Entity,
     private val grabMarker: Entity,
-    private val visual: Entity,
+    override val visual: Entity,
 ) : SpatialObjectInstance {
     override val type = SpatialObjectType.TODO_TREE
     override fun visualBounds(relativeTo: Entity?) = visual.getVisualBounds(relativeTo, true, true)
@@ -69,7 +69,7 @@ internal class TodoTreeFactory(private val loader: AssetModelLoader) {
                 collisionShape = shapes,
                 physicsMaterial = PhysicsMaterialResource(),
             ))
-            root.components.set(InteractableComponent())
+            root.components.set(InteractableComponent());com.ivory.magicgardenspatial.content.HoverMark.on(root)
             StartupTrace.mark("COLLIDER_READY","durationMs=${StartupTrace.now()-assemblyStart}")
             val models = mutableListOf<ModelComponent>()
             fun inspect(entity: Entity) {

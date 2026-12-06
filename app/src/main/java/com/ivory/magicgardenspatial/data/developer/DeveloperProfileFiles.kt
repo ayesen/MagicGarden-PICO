@@ -62,7 +62,7 @@ class DeveloperProfileFiles(val player:File,
         val keys=entries.map {it.substringBefore('=')}
         require(keys.size==keys.distinct().size)
         // Backups written before a file joined the profile set stay valid: accept every historical key set.
-        require(keys.toSet() in listOf(names,ivyNames,legacyNames).map {(it+"active-pointer.txt").toSet()})
+        require(keys.toSet() in listOf(names,guideNames,ivyNames,legacyNames).map {(it+"active-pointer.txt").toSet()})
         for(line in entries) {
             val pair=line.split('=');require(pair.size==2 && pair[0] in names+"active-pointer.txt")
             val file=File(folder,pair[0])
@@ -89,7 +89,9 @@ class DeveloperProfileFiles(val player:File,
         val source=directory(sourceId)
         val (backup,bytes)=backup(source,action)
         val candidate=unique(profiles,"g-")
-        for((name,data) in bytes) if(data!=null) durable(File(candidate,name),data)
+        // v1.1: placed decorations follow the profile, except through "Reset Test Progress", which starts
+        // without them (its ledger has no seeds). Only this unpublished test generation is written.
+        for((name,data) in bytes) if(data!=null && !(action==DeveloperAction.All && name in decorNames)) durable(File(candidate,name),data)
         // QA P2-6: the Full Space surface receipt follows the profile, except through "Reset Test Progress":
         // a reset test profile has none, so the first Full Space placement runs again. Only this unpublished
         // test generation is written; the Player's receipt and every placement file stay as they are.
@@ -147,7 +149,9 @@ class DeveloperProfileFiles(val player:File,
         const val FULL_SURFACE="full-surface-placement-v1.properties"
         private val legacyNames=listOf("todo-tasks-v1.txt","todo-tasks-v1.txt.bak","progression-v1.bin","progression-v1.bin.schema1","pomodoro-timer-v1.txt")
         private val ivyNames=legacyNames+listOf(FileIvyRepository.NAME,FileIvyRepository.NAME+".bak")
-        val names=ivyNames+FileOnboardingRepository.NAME
+        private val guideNames=ivyNames+FileOnboardingRepository.NAME
+        private val decorNames=listOf(FileDecorRepository.NAME,FileDecorRepository.NAME+".bak")
+        val names=guideNames+decorNames
         private fun hash(bytes:ByteArray)=MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") {"%02x".format(it)}
     }
 }

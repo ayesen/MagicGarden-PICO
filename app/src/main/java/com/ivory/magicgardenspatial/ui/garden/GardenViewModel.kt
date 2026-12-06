@@ -1,5 +1,6 @@
 package com.ivory.magicgardenspatial.ui.garden
 
+import com.ivory.magicgardenspatial.domain.text.Str
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.ivory.magicgardenspatial.domain.model.*
@@ -74,7 +75,7 @@ class GardenViewModel(
                 mutableState.value = GardenUiState(pots = pots, tomatoClock = clock,
                     todoTree = tree, treeNeedsPlacement = false,
                     clockNeedsPlacement = false,
-                    assetError = treeResult.exceptionOrNull()?.let { "Tree layout could not load; saved data preserved." } ?: clockError?.let { "Clock layout could not load; flowerpots are still available." },
+                    assetError = treeResult.exceptionOrNull()?.let { Str.TREE_LAYOUT_LOAD_FAILED.text() } ?: clockError?.let { Str.CLOCK_LAYOUT_LOAD_FAILED.text() },
                     loading = false, message = "Layout loaded")
                 clockError?.let { System.err.println("MagicGardenPersistence CLOCK_LOAD_FAILED: $it") }
                 clock?.let { println("MagicGardenPersistence CLOCK_LOADED id=${it.id} firstLaunch=${clockLoad?.second == true} transform=${it.transform}") }
@@ -84,7 +85,7 @@ class GardenViewModel(
                 throw e
             } catch (e: Exception) {
                 mutableState.value = GardenUiState(loading = false, loadFailed = true,
-                    message = "Could not load garden. Saved data was preserved.")
+                    message = Str.GARDEN_LOAD_FAILED.text())
                 System.err.println("MagicGardenPersistence LOAD_FAILED: $e")
             }
         }
