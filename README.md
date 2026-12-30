@@ -1,11 +1,11 @@
-# Magic Garden - 1.1.0 source snapshot
+# Magic Garden 1.1.0
 
-**This repository is a source-only snapshot for review.** Tag `v1.1.0` matches
-build 1.1.0 (version code 3), development commit `0212457`
-(December 6, 2026). It replaces the 1.0.0 snapshot (tag `v1.0.0`). It is not
-the development repository: it has no development history, internal notes or
-build outputs. Confidential - PICO NDA; no open-source license is granted.
-Third-party sounds, music and models are credited in `ATTRIBUTION.md`.
+Tag `v1.1.0` is the source of build 1.1.0 (version code 3) of December 6, 2026.
+The signed APK is attached to the GitHub Release of the same tag.
+
+Copyright (c) 2026 Wenyi Xu. All rights reserved. The source is public for
+reading and review; no open-source license is granted. Third-party sounds,
+music and models stay under their own terms, listed in `ATTRIBUTION.md`.
 
 ## What Magic Garden is
 
@@ -85,6 +85,9 @@ gradlew.bat assembleDebug assembleRelease
 gradlew.bat :app:testDebugUnitTest
 ```
 
+One JVM test, `ImmersiveGardenTest.theSkyBandNumbersAreTheScriptsNumbers`, reads
+an asset script that is not in this repository, so it fails here.
+
 The debug APK is written to `app/build/outputs/apk/debug/app-debug.apk`. The
 debug variant contains the developer (DEV) panel; the release variant does
 not. Package `com.ivory.magicgardenspatial`, version 1.1.0 (code 3), minimum
@@ -109,14 +112,14 @@ adb -s <DEVICE_SERIAL> shell am start -n com.ivory.magicgardenspatial/.platform.
 
 1.1.0 installs over 1.0.0 and keeps its saves.
 
-## What this snapshot contains and leaves out
+## What this repository contains and leaves out
 
 Contains: application source, JVM and instrumented test source, build
-configuration, the Gradle wrapper, the project's models, textures, sounds and
-icon artwork, and `ATTRIBUTION.md`, all taken from development commit
+configuration, the Gradle wrapper, the project's models, textures, sounds
+and icon artwork, and `ATTRIBUTION.md`, taken from development commit
 `0212457`.
 
-Left out, the same categories as the earlier snapshots in this repository:
+Left out:
 
 - development notes, handoff documents, agent/tool guidance and asset scripts;
 - SDK template leftovers (example tests, a sample model, the unused template
@@ -126,7 +129,7 @@ Left out, the same categories as the earlier snapshots in this repository:
 - keys, local SDK configuration, user saves, build outputs and submission
   archives.
 
-Because of these omissions, an APK built from this snapshot will not be
+Because of these omissions, an APK built from this repository will not be
 byte-identical to the submitted APK. The submitted APK
 (SHA-256 `9abcdb53e1c3f62f3bb4486e6ba53e88991ab7fde4528472c23c344f72248e3b`) was built from the full development tree at `0212457`
 and signed with the developer's release key.
